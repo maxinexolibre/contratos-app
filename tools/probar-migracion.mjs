@@ -30,9 +30,21 @@ const errores = [];
 for (const [entidad, def] of Object.entries(ENTIDADES)) {
   const m = mapeo[entidad];
   if (!m) { errores.push(`${entidad}: la entidad no tiene destino en mapeo.json`); continue; }
-  const campos = Object.keys(def.normalizar({}));
+  const vacio = def.normalizar({});
+  const campos = Object.keys(vacio);
   for (const c of campos) {
     if (!(c in m.campos)) errores.push(`${entidad}.${c}: campo sin destino`);
+  }
+  // Un nivel adentro de los objetos (economico, fechas, vigencia…): es ahí
+  // donde un campo nuevo se pierde sin que nadie lo note, la trampa que ya
+  // rompió el adaptador cuatro veces. Si el padre va entero a jsonb, viaja solo.
+  for (const [c, v] of Object.entries(vacio)) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    if (/jsonb/.test(m.campos[c] || "")) continue;
+    for (const h of Object.keys(v)) {
+      if (!(`${c}.${h}` in m.campos)) errores.push(`${entidad}.${c}.${h}: campo anidado sin destino`);
+    }
+    campos.push(...Object.keys(v).map((h) => `${c}.${h}`));
   }
   for (const c of Object.keys(m.campos)) {
     if (!campos.includes(c)) errores.push(`${entidad}.${c}: está en mapeo.json pero ya no existe en el esquema`);
