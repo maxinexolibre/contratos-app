@@ -135,14 +135,23 @@ function construirPropuesta(p, cli = {}) {
   const canon = Number(eco.canonMensual) || 0;
   const ref = eco.valorReferencia == null ? null : Number(eco.valorReferencia);
   const sufijo = eco.incluyeIVA ? " IVA incluido mensuales" : " + IVA mensuales";
-  const importe = (v) => `${eco.moneda === "UF" ? "UF" : "USD"} ${em(`$${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}${sufijo}`;
+  // ARS: hay clientes que piden la propuesta pesificada. Antes cualquier
+  // moneda que no fuera UF se imprimía como USD.
+  const importe = (v) => `${eco.moneda === "UF" ? "UF" : eco.moneda === "ARS" ? "ARS" : "USD"} ${em(`$${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}${sufijo}`;
   // El valor de referencia sólo tiene sentido si es mayor: mostrar uno igual
   // o menor que el canon anula el argumento de la condición especial.
   const conReferencia = ref && canon && ref > canon;
 
+  const porEquipo = NEXO_ESQUEMA.canonPorEquipos(equipos) != null;
   const meses = Number(p.vigenciaPropuesta?.meses) || 12;
+  const fmtISO = (f) => fmt(new Date(f + "T12:00:00"));
   const condiciones = [
     ["Duración", `${em(capital(numLetra(meses)))} meses, con renovación automática por períodos iguales salvo aviso previo de cualquiera de las partes.`],
+    ...NEXO_ESQUEMA.normalizarTramos(eco.tramos).map((t) => [
+      t.desde && t.hasta ? `Del ${fmtISO(t.desde)} al ${fmtISO(t.hasta)}` : t.desde ? `Desde el ${fmtISO(t.desde)}` : `Hasta el ${fmtISO(t.hasta)}`,
+      `${importe(t.canonMensual)}${t.motivo ? ` (${esc(t.motivo)})` : ""}.`]),
+    ...(p.equipos || []).filter((e) => e.ingreso).map((e) => [
+      "Incorporación", `${esc(nombreEquipo(e))}${e.ubicacion ? ` (${esc(e.ubicacion)})` : ""} se incorpora al programa a partir del ${fmtISO(e.ingreso)}${e.garantiaHasta ? `, al finalizar su garantía` : ""}.`]),
     ["Forma de pago", esc(eco.formaPago || "Facturación mensual.")],
     ["Ajuste", esc(eco.ajuste || "Anual, según variación de costos.")],
     p.vigenciaPropuesta?.inicioEstimado && ["Inicio estimado", fmt(new Date(p.vigenciaPropuesta.inicioEstimado + "T12:00:00"))],
@@ -152,11 +161,16 @@ function construirPropuesta(p, cli = {}) {
 
   return {
     kicker: "PROGRAMA DE CONTINUIDAD OPERATIVA",
-    numero: esc(p.numero || ""),
+    // Con renegociaciones, el cliente tiene que poder distinguir qué versión
+    // tiene en la mano.
+    numero: esc(p.numero ? `${p.numero}${p.version > 1 ? ` · versión ${p.version}` : ""}` : ""),
     fecha: fmt(new Date((p.fechas?.creado || new Date().toISOString().slice(0, 10)) + "T12:00:00")),
     titulo, cliente, CLI,
     plan: p.plan?.id ? esc(p.plan.etiquetaPublica || CAT.PLANES[p.plan.id]?.etiquetaPublica || "") : "",
-    equipos: equipos.length > 1 ? equipos.map((e, i) => ({ n: i + 1, equipo: esc(nombreEquipo(e)), modalidad: esc(e.modalidad || ""), ubicacion: esc(e.ubicacion || "") })) : [],
+    // Con canon por equipo la tabla va aunque sea uno solo: es donde se ve el precio.
+    equipos: equipos.length > 1 || porEquipo ? equipos.map((e, i) => ({ n: i + 1, equipo: esc(nombreEquipo(e)), modalidad: esc(e.modalidad || ""), ubicacion: esc(e.ubicacion || ""),
+      canon: Number(e.canonMensual) > 0 ? `${eco.moneda === "UF" ? "UF" : eco.moneda === "ARS" ? "ARS" : "USD"} $${Number(e.canonMensual).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}${eco.incluyeIVA ? " IVA incl." : " + IVA"}` : "" })) : [],
+    porEquipo,
     intro,
     alcanceIntro: "El alcance del programa está diseñado alrededor de un principio simple: cada intervención debe reducir el riesgo de interrupción y extender la vida útil del equipo, en lugar de limitarse a resolver la falla del momento.",
     alcance, opcionales: textoOpcionales,
@@ -170,7 +184,7 @@ function construirPropuesta(p, cli = {}) {
     condiciones,
     aviso: "Este documento resume el programa a efectos comerciales; no reemplaza el contrato de servicio, que detallará las condiciones operativas y comerciales definitivas.",
     cierre: `${CLI} administra un patrimonio tecnológico que sostiene su capacidad diagnóstica y su compromiso con los pacientes que atiende. Este programa está construido para acompañar esa responsabilidad de manera constante, con criterio técnico y con la transparencia que una relación de largo plazo requiere.`,
-    nombreArchivo: [p.numero, cli.nombreComercial, "Propuesta de continuidad operativa",
+    nombreArchivo: [p.numero, p.version > 1 && `v${p.version}`, cli.nombreComercial, "Propuesta de continuidad operativa",
       equipos.length === 1 ? nombreEquipo(equipos[0]) : ""].filter(Boolean).join(" - "),
   };
 }
@@ -242,8 +256,8 @@ function renderPropuestaHTML(m) {
       <p class="pp-sub" style="font-size:11px">${m.numero ? `Propuesta ${m.numero} · ` : ""}${m.fecha}</p>`,
       `<p class="pp-dest">${m.intro.destacado}</p>
       ${m.intro.parrafos.map((t) => `<p>${t}</p>`).join("")}
-      ${m.equipos.length ? `<table class="pp-eq"><thead><tr><th>#</th><th>Equipo</th><th>Modalidad</th><th>Ubicación</th></tr></thead>
-        <tbody>${m.equipos.map((e) => `<tr><td>${e.n}</td><td>${e.equipo}</td><td>${e.modalidad}</td><td>${e.ubicacion || "—"}</td></tr>`).join("")}</tbody></table>` : ""}`,
+      ${m.equipos.length ? `<table class="pp-eq"><thead><tr><th>#</th><th>Equipo</th><th>Modalidad</th><th>Ubicación</th>${m.porEquipo ? "<th>Canon mensual</th>" : ""}</tr></thead>
+        <tbody>${m.equipos.map((e) => `<tr><td>${e.n}</td><td>${e.equipo}</td><td>${e.modalidad}</td><td>${e.ubicacion || "—"}</td>${m.porEquipo ? `<td>${e.canon || "—"}</td>` : ""}</tr>`).join("")}</tbody></table>` : ""}`,
       { portada: true })}
 
     ${hoja("Alcance del Programa", `<p>${m.alcanceIntro}</p>
