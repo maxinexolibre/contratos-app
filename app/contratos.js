@@ -997,6 +997,9 @@ function renderForm(id) {
       </div>
     </form>`;
   document.getElementById("cform").onsubmit = (e) => { e.preventDefault(); guardarForm(isNew); };
+  // Sin esto el total del contrato quedaba editable hasta tocar un equipo y se
+  // podía guardar un total que no era la suma.
+  sumarCanonEquipos(document.getElementById("equipos"));
 }
 function inp(label, path, val, cls = "", type = "text") {
   return `<div class="field ${cls}"><label>${label}</label><input type="${type}" data-path="${path}" value="${val === 0 ? 0 : esc(val || "")}"></div>`;
@@ -1036,22 +1039,42 @@ function quitarEquipo(btn) {
   sumarCanonEquipos(lista);
 }
 // La lista dice en `data-total` cuál es el campo del canon total.
+//
+// Con un solo equipo el total sigue editable y se copia al equipo: era el caso
+// común (una propuesta de un equipo) y el total bloqueado se leía como "no me
+// deja cambiar el canon". Con varios, el total no puede repartirse solo, así
+// que queda bloqueado y el cartel dice dónde se cambia.
 function sumarCanonEquipos(el) {
   const lista = el?.classList?.contains("equipos-list") ? el : el?.closest?.(".equipos-list");
   const total = lista && document.querySelector(lista.dataset.total);
   if (!total) return;
-  const equipos = [...lista.querySelectorAll('[data-eq="canonMensual"]')].map((i) => ({ canonMensual: i.value }));
+  if (!total.dataset.sincro) {
+    total.dataset.sincro = "1";
+    total.addEventListener("input", () => {
+      const campos = lista.querySelectorAll('[data-eq="canonMensual"]');
+      if (campos.length === 1 && campos[0].value !== "") campos[0].value = total.value;
+    });
+  }
+  const campos = [...lista.querySelectorAll('[data-eq="canonMensual"]')];
+  const equipos = campos.map((i) => ({ canonMensual: i.value }));
   const suma = NEXO_ESQUEMA.canonPorEquipos(equipos);
   const n = equipos.filter((e) => Number(e.canonMensual) > 0).length;
   const hint = document.getElementById(lista.id + "Suma");
+  const unico = campos.length === 1;
   if (suma != null) {
     total.value = suma;
-    total.readOnly = true;
+    total.readOnly = !unico;
+    total.classList.toggle("solo-lectura", !unico);
+    total.title = unico ? "" : "Es la suma del canon de cada equipo: cambialo en la fila del equipo (Canon/mes).";
     const sin = equipos.length - n;
-    if (hint) hint.textContent = `Suma del canon de ${n} equipo${n > 1 ? "s" : ""}. Se edita en cada equipo.`
-      + (sin ? ` Ojo: ${sin} equipo${sin > 1 ? "s" : ""} sin canon no suma${sin > 1 ? "n" : ""}.` : "");
+    if (hint) hint.textContent = unico
+      ? "Es el canon del único equipo: cambiarlo acá o en el equipo da lo mismo."
+      : `Suma del canon de ${n} equipo${n > 1 ? "s" : ""}. Para cambiarlo, editá el "Canon/mes" de cada equipo, más abajo.`
+        + (sin ? ` Ojo: ${sin} equipo${sin > 1 ? "s" : ""} sin canon no suma${sin > 1 ? "n" : ""}.` : "");
   } else {
     total.readOnly = false;
+    total.classList.remove("solo-lectura");
+    total.title = "";
     if (hint) hint.textContent = "";
   }
 }
@@ -1249,7 +1272,7 @@ function renderTramosKV(c) {
   return `<dt>Se factura hoy</dt><dd><b>${money(canonHoy(c), m)}</b>${vig ? ` <span class="muted">· tramo ${rango(vig)}${vig.motivo ? `<br>${esc(vig.motivo)}` : ""}</span>` : " <span class=\"muted\">(canon pleno)</span>"}</dd>
     ${ts.filter((t) => t !== vig && !(vig && t.desde === vig.desde && t.hasta === vig.hasta)).map((t) => `<dt>Tramo ${rango(t)}</dt><dd>${money(t.canonMensual, m)}${t.motivo ? ` <span class="muted">· ${esc(t.motivo)}</span>` : ""}</dd>`).join("")}`;
 }
-function addEquipo() { document.getElementById("equipos").insertAdjacentHTML("beforeend", eqRow()); }
+function addEquipo() { const l = document.getElementById("equipos"); l.insertAdjacentHTML("beforeend", eqRow()); sumarCanonEquipos(l); }
 function rsRow(r = {}) {
   return `<div class="rs-row">
     <input placeholder="Razón social" data-rs="razonSocial" value="${esc(r.razonSocial || "")}">

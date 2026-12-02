@@ -542,7 +542,7 @@
 
         <h3 style="margin-top:8px">Equipos alcanzados</h3>
         <div class="equipos-list" id="pfEquipos" data-total="#pfCanon">${(d.equipos || []).map(filaEquipo).join("")}</div>
-        <button type="button" class="btn sm" onclick="document.getElementById('pfEquipos').insertAdjacentHTML('beforeend', filaEquipoProp())">+ Equipo</button>
+        <button type="button" class="btn sm" onclick="const l = document.getElementById('pfEquipos'); l.insertAdjacentHTML('beforeend', filaEquipoProp()); sumarCanonEquipos(l)">+ Equipo</button>
 
         <div class="field" style="margin-top:14px"><label for="pfNotas">Notas</label>
           <input id="pfNotas" value="${esc(d.notas)}" /></div>
