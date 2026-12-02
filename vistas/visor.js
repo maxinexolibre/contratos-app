@@ -81,7 +81,7 @@
     if (!doc) return;
     abrir(doc.titulo, `<div class="visor-doc" id="visorDoc">${doc.html}</div>`, `
       <button class="btn sm" onclick="imprimirDesdeVisor()">🖨 Imprimir</button>
-      <button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>`);
+      ${doc.descarga ? `<button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>` : ""}`);
   }
 
   /**
@@ -105,10 +105,17 @@
       const p = (st.propuestas || []).find((x) => x.id === id);
       if (!p) return null;
       const cli = (st.clientes || []).find((c) => c.id === p.clienteId) || {};
-      const m = global.NEXO_PROPUESTA.construirPropuesta(p, cli);
-      html = global.NEXO_PROPUESTA.renderPropuestaHTML(m);
+      if (p.tipo === "monitoreo") {
+        // El SaaS tiene su documento (propuesta-saas.js) y sale solo en PDF.
+        const S = global.NEXO_PROPUESTA_SAAS;
+        html = S.renderPropuestaSaaSHTML(S.construirPropuestaSaaS(p, cli));
+        descarga = "";
+      } else {
+        const m = global.NEXO_PROPUESTA.construirPropuesta(p, cli);
+        html = global.NEXO_PROPUESTA.renderPropuestaHTML(m);
+        descarga = `generarPropuestaDocx('${esc(id)}')`;
+      }
       titulo = `${p.numero} · ${cli.nombreComercial || ""}`;
-      descarga = `generarPropuestaDocx('${esc(id)}')`;
     } else {
       const p = (st.presupuestos || []).find((x) => x.id === id);
       if (!p) return null;
