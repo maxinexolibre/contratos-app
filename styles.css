@@ -596,3 +596,5 @@ table.aj-hist tr:last-child td { border-bottom: 0; }
 @media (min-width: 721px) { .rapida-pie { left: 50%; transform: translateX(-50%); max-width: 640px; border-radius: var(--radius) var(--radius) 0 0; } }
 .rapida .btn.grande { white-space: nowrap; gap: 6px; }
 #rPN, #rSN { text-transform: uppercase; }
+
+input.solo-lectura { background: var(--surface-2); color: var(--mut); cursor: not-allowed; }
