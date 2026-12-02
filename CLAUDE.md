@@ -35,6 +35,7 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Pantallas de presupuestos | `app/presupuestos.js` | 9k |
 | Tableros, gráficos, reportes | `app/tableros.js` | 7k |
 | Propuestas, facturación, marketing, vendedores | `vistas/*.js` | 6–8k c/u |
+| Documento de la propuesta del SaaS Cryo | `propuesta-saas.js` | 4k |
 | Catálogo: pantallas y publicación en nexolibre.com | `vistas/catalogo.js` | 9k |
 
 **Empezá por la tabla, no por una búsqueda.** El repo entero son ~176 mil
@@ -73,8 +74,13 @@ contrato que colgaba del presupuesto pasa a colgar de la propuesta.
 
 Tipos de presupuesto: **servicio** y **venta** (subtipo partes / intercambio /
 equipo). El SaaS de Gestión y Monitoreo Cryo **no se cotiza por presupuesto**:
-tiene documento propio. Como cobertura de un contrato sí existe
-(`saasMonitoreo` en `planes.js` y `contrato.js`) — son cosas distintas.
+se cotiza como **propuesta de tipo `monitoreo`** (`propuestas.tipo`), con
+documento propio (`propuesta-saas.js`, solo PDF): canon por equipo conectado,
+`economico.implementacion` (pago único por equipo; `null` = no se cotizó, 0 =
+sin cargo) y `economico.condicionesPrecio` (renglones de descuento). Al pasar a
+contrato queda con cobertura `{ saasMonitoreo: true }` y la implementación en
+las notas. Como cobertura de un contrato de mantenimiento también existe
+(`saasMonitoreo` en `planes.js` y `contrato.js`).
 
 El presupuesto lleva **Notas** (una por cada línea del campo) y un **Anexo I ·
 Garantía** de plazo configurable, 90 días por defecto, que se puede apagar por

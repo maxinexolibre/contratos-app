@@ -2453,6 +2453,19 @@ function aplicarAjuste(c, fecha, nuevo, conFoto) {
   return { ...c, economico: r.economico, ajuste: { ...c.ajuste, historial: [...(c.ajuste?.historial || []), h] } };
 }
 
+prueba("propuesta SaaS · tipo, implementación y condiciones del precio", () => {
+  const N = E.ENTIDADES.propuestas.normalizar;
+  igual(N({}).tipo, "mantenimiento", "las propuestas de antes son de mantenimiento");
+  igual(N({ tipo: "otra" }).tipo, "mantenimiento");
+  const p = N({ tipo: "monitoreo", economico: { implementacion: 1000, condicionesPrecio: [" -10% ", "", null] } });
+  igual(p.tipo, "monitoreo");
+  igual(p.economico.implementacion, 1000);
+  igual(JSON.stringify(p.economico.condicionesPrecio), '["-10%"]');
+  igual(N({ economico: {} }).economico.implementacion, null, "sin cotizar no es gratis");
+  igual(N({ economico: { implementacion: 0 } }).economico.implementacion, 0, "0 es sin cargo");
+  igual(N(N({ economico: { implementacion: null } })).economico.implementacion, null, "null no se vuelve 0 en la segunda vuelta");
+});
+
 prueba("canon por equipo · el total es la suma; sin precios por equipo, null", () => {
   igual(E.canonPorEquipos([{ canonMensual: 2900 }, { canonMensual: "2900" }, { canonMensual: null }, {}]), 5800);
   igual(E.canonPorEquipos([{ marca: "GE" }, { canonMensual: 0 }]), null, "sin precios por equipo el total sigue siendo el cargado");

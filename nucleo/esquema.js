@@ -44,6 +44,10 @@
    * rechazada y un contrato sin firmar eran indistinguibles.
    */
   const PROPUESTA_ESTADO = ["Borrador", "Enviada", "Aceptada", "Rechazada"];
+  // Qué se ofrece: el programa de mantenimiento (NexoCare) o el SaaS de
+  // Gestión y Monitoreo Cryo. Las dos terminan en un contrato con canon
+  // mensual, pero el documento y lo que se carga son distintos.
+  const PROPUESTA_TIPO = ["mantenimiento", "monitoreo"];
   const CAMPANA_ESTADO = ["Planificada", "Activa", "Finalizada", "Cancelada"];
   const ESTRATEGIA_ESTADO = ["Planificada", "EnCurso", "Finalizada", "Cancelada"];
   const ESTRATEGIA_TIPO = ["Contenido", "Ads", "Influencer", "Evento"];
@@ -668,6 +672,7 @@
           clienteId: esTexto(r.clienteId),
           pais: enumerado(r.pais, PAIS, "AR"),
           ticketId: esTexto(r.ticketId) || null,
+          tipo: enumerado(r.tipo, PROPUESTA_TIPO, "mantenimiento"),
           estado,
           // Contrato al que dio lugar. Null mientras no se haya generado.
           contratoId: esTexto(r.contratoId) || null,
@@ -706,6 +711,13 @@
             // Cómo se ajusta el canon, en el texto que lee el cliente.
             ajuste: esTexto(r.economico?.ajuste),
             tramos: normalizarTramos(r.economico?.tramos),
+            // SaaS: pago único por equipo al darlo de alta (hardware e
+            // instalación). `null` = no se cotizó; 0 sería "sin cargo".
+            implementacion: r.economico?.implementacion == null || r.economico.implementacion === ""
+              ? null : money(r.economico.implementacion),
+            // Renglones que explican el precio final contra el de lista
+            // ("-20% · primeras 20 implementaciones"). Uno por renglón.
+            condicionesPrecio: esLista(r.economico?.condicionesPrecio).map((x) => esTexto(x).trim()).filter(Boolean),
           },
           vigenciaPropuesta: {
             meses: esNumero(r.vigenciaPropuesta?.meses, 12),
@@ -1327,7 +1339,7 @@
     TICKET_ESTADO, TICKET_TIPO, PRIORIDAD, PRESUPUESTO_ESTADO, CONTRATO_ESTADO,
     CAMPANA_ESTADO, ESTRATEGIA_ESTADO, ESTRATEGIA_TIPO, CANAL, LEAD_ESTADO,
     SEGMENTO, SEGMENTO_NOMBRE, CADENCIA, TOQUE_CANAL, proximoToque,
-    PROPUESTA_ESTADO,
+    PROPUESTA_ESTADO, PROPUESTA_TIPO,
     RECURRENCIA, ROL, MONEDA_COTIZACION, MONEDA_PRESUPUESTO, MONEDA_LIQUIDACION, PESO_ETAPA,
     VENDEDOR_ESTADO, VENDEDOR_RELACION, COMISION_MODALIDAD, COMISION_BASE,
     COMISION_ORIGEN, COMISION_ESTADO, COMISION_ALCANCE, AREAS_COMISION,
