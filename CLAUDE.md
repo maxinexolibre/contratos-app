@@ -36,6 +36,7 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Tableros, gráficos, reportes | `app/tableros.js` | 7k |
 | Propuestas, facturación, marketing, vendedores | `vistas/*.js` | 6–8k c/u |
 | Documento de la propuesta del SaaS Cryo | `propuesta-saas.js` | 4k |
+| Documento de la propuesta de venta con plan de pago | `propuesta-venta.js` | 4k |
 | Firma de Nexolibre en los documentos (CEO) | `firma.js` | 1k |
 | Catálogo: pantallas y publicación en nexolibre.com | `vistas/catalogo.js` | 9k |
 
@@ -82,6 +83,17 @@ sin cargo) y `economico.condicionesPrecio` (renglones de descuento). Al pasar a
 contrato queda con cobertura `{ saasMonitoreo: true }` y la implementación en
 las notas. Como cobertura de un contrato de mantenimiento también existe
 (`saasMonitoreo` en `planes.js` y `contrato.js`).
+
+La **venta de un equipo con plan de pago** (toma del usado, anticipo, cuotas
+sin interés, garantía) se negocia como **propuesta de tipo `venta`**, con
+documento propio (`propuesta-venta.js`, solo PDF): `economico.precio`,
+`tomaUsado {descripcion, valor}`, `anticipo`, `financiacion {cuotas, inicio}`,
+`garantiaMeses`, `incluye[]` y `beneficios[]`. El saldo financiado **no se
+guarda**: lo calcula `planPagoVenta()` (esquema.js) como precio − toma −
+anticipo, con los porcentajes. Aceptada, no va a contrato: "Generar
+presupuesto" crea el presupuesto de venta (subtipo equipo) con el plan como
+forma de pago (`propuestaId` ↔ `presupuestoId`) y, si hace falta, el ticket.
+La comisión se marca en ese presupuesto, no en la propuesta.
 
 Todo documento que firma Nexolibre (presupuesto, propuesta, contrato, en PDF y
 .docx) sale con la firma manuscrita de Gabriel V. Carmona, CEO, con nombre y

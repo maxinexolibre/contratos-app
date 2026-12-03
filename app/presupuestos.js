@@ -126,6 +126,8 @@ function renderPresuDetalle(id) {
   if (!p) { el.innerHTML = `<p class="empty">No encontrado. <a href="#presupuestos">Volver</a></p>`; return; }
   const cc = NEXO_PRESUPUESTO.calcPresupuesto(p);
   const tk = p.ticketId ? ticketPorId(p.ticketId) : null;
+  // Propuesta de venta que este presupuesto formaliza.
+  const prop = p.propuestaId ? (state.propuestas || []).find((x) => x.id === p.propuestaId) : null;
   const ro = state.soloLectura;
   el.innerHTML = `
     <div class="page-head">
@@ -133,7 +135,7 @@ function renderPresuDetalle(id) {
         <div class="kicker">${esc((PRE_TIPOS[p.tipo] || {}).label || p.tipo)} · <span class="badge ${p.estado}">${PRE_ESTADO_LABEL[p.estado]}</span></div>
         <h1>${esc(p.cliente?.nombreComercial || "—")}</h1>
         ${p.titulo ? `<p style="font-size:15px;margin:2px 0 4px;color:var(--taupe)">${esc(p.titulo)}</p>` : ""}
-        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}</p>
+        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}${prop ? ` · <a href="#propdetalle/${prop.id}">formaliza la propuesta ${esc(prop.numero)}</a>` : ""}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${ro ? "" : `<button class="btn sm" onclick="location.hash='presuform/${p.id}'">✎ Editar</button>`}

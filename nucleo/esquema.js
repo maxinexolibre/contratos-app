@@ -45,9 +45,11 @@
    */
   const PROPUESTA_ESTADO = ["Borrador", "Enviada", "Aceptada", "Rechazada"];
   // Qué se ofrece: el programa de mantenimiento (NexoCare) o el SaaS de
-  // Gestión y Monitoreo Cryo. Las dos terminan en un contrato con canon
-  // mensual, pero el documento y lo que se carga son distintos.
-  const PROPUESTA_TIPO = ["mantenimiento", "monitoreo"];
+  // Gestión y Monitoreo Cryo, que terminan en un contrato con canon mensual,
+  // o la venta de un equipo con plan de pago (toma del usado, anticipo,
+  // cuotas), que no es un contrato: se formaliza en un presupuesto de venta
+  // y se factura.
+  const PROPUESTA_TIPO = ["mantenimiento", "monitoreo", "venta"];
   const CAMPANA_ESTADO = ["Planificada", "Activa", "Finalizada", "Cancelada"];
   const ESTRATEGIA_ESTADO = ["Planificada", "EnCurso", "Finalizada", "Cancelada"];
   const ESTRATEGIA_TIPO = ["Contenido", "Ads", "Influencer", "Evento"];
@@ -403,6 +405,40 @@
     return con.length ? money(con.reduce((t, e) => t + Number(e.canonMensual), 0)) : null;
   }
 
+  /** null si no se cargó; 0 es un valor (sin anticipo, toma sin valor). */
+  const moneyONull = (v) => (v == null || v === "" ? null : money(v));
+
+  /**
+   * Cómo se paga una venta con plan de pago.
+   *
+   * El saldo financiado no se carga: es lo que queda del precio después de la
+   * toma y el anticipo. Si se cargara aparte, la propuesta podría sumar
+   * distinto que el precio y el cliente leería dos totales.
+   *
+   * Los porcentajes son sobre el precio. Precio cero → null, no 0: un "0 %
+   * financiado" en una propuesta sin precio se leería como "sin financiación".
+   *
+   * @returns {{precio, toma, anticipo, financiado, cuotas, importeCuota,
+   *   pct: {toma, anticipo, financiado}, excede}}
+   *   excede: lo que la toma y el anticipo superan al precio (0 si cuadra).
+   */
+  function planPagoVenta(p) {
+    const eco = p?.economico || {};
+    const precio = money(eco.precio);
+    const toma = money(eco.tomaUsado?.valor);
+    const anticipo = money(eco.anticipo);
+    const resto = money(precio - toma - anticipo);
+    const financiado = Math.max(0, resto);
+    const cuotas = financiado > 0 ? Math.max(0, Math.trunc(esNumero(eco.financiacion?.cuotas))) : 0;
+    const pct = (v) => (precio > 0 ? Math.round((v / precio) * 1000) / 10 : null);
+    return {
+      precio, toma, anticipo, financiado, cuotas,
+      importeCuota: cuotas ? money(financiado / cuotas) : null,
+      pct: { toma: pct(toma), anticipo: pct(anticipo), financiado: pct(financiado) },
+      excede: resto < 0 ? money(-resto) : 0,
+    };
+  }
+
   /** Equipos con servicio vigente en una fecha. */
   function equiposActivos(registro, f = hoy()) {
     return esLista(registro?.equipos).filter((e) => equipoCubierto(e, f));
@@ -596,6 +632,8 @@
           id: esTexto(r.id) || nuevoId("pre_"),
           numero: esTexto(r.numero),
           ticketId: esTexto(r.ticketId),
+          // Propuesta de venta que se formaliza con este presupuesto.
+          propuestaId: esTexto(r.propuestaId) || null,
           fecha: f,
           validezDias,
           vence: sumarDias(f, validezDias),
@@ -676,6 +714,9 @@
           estado,
           // Contrato al que dio lugar. Null mientras no se haya generado.
           contratoId: esTexto(r.contratoId) || null,
+          // Una venta no termina en contrato: se formaliza en un presupuesto
+          // de venta, que es el que se factura.
+          presupuestoId: esTexto(r.presupuestoId) || null,
           fechas: {
             creado: fecha(r.fechas?.creado) || hoy(),
             // Primer envío. Con renegociaciones no se pisa: es el que mide
@@ -718,6 +759,28 @@
             // Renglones que explican el precio final contra el de lista
             // ("-20% · primeras 20 implementaciones"). Uno por renglón.
             condicionesPrecio: esLista(r.economico?.condicionesPrecio).map((x) => esTexto(x).trim()).filter(Boolean),
+            // Venta de equipo con plan de pago. El saldo financiado no se
+            // guarda: lo calcula planPagoVenta() con estos tres.
+            precio: moneyONull(r.economico?.precio),
+            // El equipo que el cliente entrega como parte de pago. null = no
+            // hay toma; valor 0 sería "se lo retiramos sin cargo".
+            tomaUsado: r.economico?.tomaUsado && (esTexto(r.economico.tomaUsado.descripcion).trim()
+              || r.economico.tomaUsado.valor != null && r.economico.tomaUsado.valor !== "")
+              ? { descripcion: esTexto(r.economico.tomaUsado.descripcion).trim(),
+                  valor: money(r.economico.tomaUsado.valor) }
+              : null,
+            anticipo: moneyONull(r.economico?.anticipo),
+            financiacion: {
+              cuotas: Math.max(0, Math.trunc(esNumero(r.economico?.financiacion?.cuotas))),
+              // Desde cuándo corren las cuotas, en el texto que lee el cliente.
+              inicio: esTexto(r.economico?.financiacion?.inicio).trim(),
+            },
+            // Garantía del equipo vendido, en meses. null = no se ofrece.
+            garantiaMeses: r.economico?.garantiaMeses == null || r.economico.garantiaMeses === ""
+              ? null : Math.max(0, esNumero(r.economico.garantiaMeses)),
+            // Qué incluye la provisión y qué más gana el cliente, renglón a renglón.
+            incluye: esLista(r.economico?.incluye).map((x) => esTexto(x).trim()).filter(Boolean),
+            beneficios: esLista(r.economico?.beneficios).map((x) => esTexto(x).trim()).filter(Boolean),
           },
           vigenciaPropuesta: {
             meses: esNumero(r.vigenciaPropuesta?.meses, 12),
@@ -1349,7 +1412,7 @@
     CATALOGO_AUDITORIA,
     normalizarColeccion, periodoDe, periodo, fecha, sumarDias, hoy,
     money, claveCliente, nuevoId,
-    normalizarTramos, tramoVigente, canonVigente, canonPorEquipos, ajustarCanon, ajusteDeshacible, deshacerAjuste, equipoCubierto, equiposPorIngresar,
+    normalizarTramos, tramoVigente, canonVigente, canonPorEquipos, planPagoVenta, ajustarCanon, ajusteDeshacible, deshacerAjuste, equipoCubierto, equiposPorIngresar,
     EVENTO_EQUIPO, EVENTO_EQUIPO_LABEL, normalizarEventosEquipo, estadoEquipo, motivoNoEvento,
     diasEnPausa, equiposActivos, FACTURACION_CONTRATO, FACTURACION_LABEL,
     normalizarVersion,

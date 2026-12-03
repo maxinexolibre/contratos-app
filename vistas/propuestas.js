@@ -78,7 +78,8 @@
     // justifica separar las dos etapas.
     const resueltas = todas.filter((p) => ["Aceptada", "Rechazada"].includes(p.estado));
     const aceptadas = todas.filter((p) => p.estado === "Aceptada");
-    const sinContrato = aceptadas.filter((p) => !p.contratoId);
+    // Una venta aceptada espera su presupuesto; las otras, su contrato.
+    const sinContrato = aceptadas.filter((p) => (p.tipo === "venta" ? !p.presupuestoId : !p.contratoId));
 
     document.getElementById("view-propuestas").innerHTML = `
       <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap">
@@ -107,16 +108,16 @@
           <div class="sub">${aceptadas.length} de ${resueltas.length} resueltas</div>
         </div>
         <div class="kpi${sinContrato.length ? " warn" : ""}">
-          <div class="label">Aceptadas sin contrato</div>
+          <div class="label">Aceptadas sin formalizar</div>
           <div class="num num-lg">${sinContrato.length}</div>
-          <div class="sub">esperan redacción</div>
+          <div class="sub">esperan contrato o presupuesto</div>
         </div>
         <div class="kpi">
           <div class="label">Canon propuesto</div>
           <div class="num num-md">${K.textoMonedas(K.porMoneda(
             // El canon vive dentro de `economico`: se aplana antes de sumar,
             // porque leerlo de la raíz da undefined y el total sale en cero.
-            todas.filter((p) => ["Borrador", "Enviada"].includes(p.estado))
+            todas.filter((p) => ["Borrador", "Enviada"].includes(p.estado) && p.tipo !== "venta")
               .map((p) => ({ monto: p.economico.canonMensual, moneda: p.economico.moneda })),
             "monto", "moneda"))}</div>
           <div class="sub">/mes en juego</div>
@@ -145,7 +146,7 @@
       </div>
 
       ${sinContrato.length ? `<div class="card interno" style="margin-bottom:16px">
-        <b>${sinContrato.length} propuesta(s) aceptadas sin contrato redactado.</b>
+        <b>${sinContrato.length} propuesta(s) aceptadas sin formalizar</b> (contrato o, si es una venta, presupuesto).
         ${sinContrato.some((p) => p.esquemaAnterior)
           ? `Incluye registros del esquema anterior, donde una misma ficha hacía de
              propuesta y de contrato. Están operando sin documento formal.`
@@ -155,19 +156,22 @@
       ${filtradas.length ? `<div style="overflow-x:auto"><table class="data">
         <thead><tr>
           <th>N.º</th><th>Cliente</th><th>País</th><th>Creada</th>
-          <th class="num">Canon</th><th>Estado</th><th>Contrato</th>
+          <th class="num">Canon / precio</th><th>Estado</th><th>Formalización</th>
         </tr></thead>
         <tbody>${pag.filas.map((p) => `<tr onclick="location.hash='propdetalle/${esc(p.id)}'">
-          <td><b>${esc(p.numero)}</b>${p.tipo === "monitoreo" ? ` <span class="pill" title="SaaS de Gestión y Monitoreo Cryo">SaaS</span>` : ""}${p.version > 1 ? ` <span class="pill" title="Versión de la negociación">v${p.version}</span>` : ""}${p.numeroLegado
+          <td><b>${esc(p.numero)}</b>${p.tipo === "monitoreo" ? ` <span class="pill" title="SaaS de Gestión y Monitoreo Cryo">SaaS</span>` : ""}${p.tipo === "venta" ? ` <span class="pill" title="Venta de equipo con plan de pago">Venta</span>` : ""}${p.version > 1 ? ` <span class="pill" title="Versión de la negociación">v${p.version}</span>` : ""}${p.numeroLegado
             ? `<br><span class="muted" style="font-size:11px">antes ${esc(p.numeroLegado)}</span>` : ""}</td>
           <td>${esc(nombreCliente(p.clienteId))}</td>
           <td><span class="pill">${esc(p.pais)}</span></td>
           <td>${esc(p.fechas.creado || "—")}</td>
-          <td class="num">${money(p.economico.canonMensual, p.economico.moneda)}<span class="muted">/mes</span></td>
+          <td class="num">${p.tipo === "venta"
+            ? `${money(p.economico.precio, p.economico.moneda)}${E.planPagoVenta(p).cuotas ? `<br><span class="muted" style="font-size:11px">${E.planPagoVenta(p).cuotas} cuotas</span>` : ""}`
+            : `${money(p.economico.canonMensual, p.economico.moneda)}<span class="muted">/mes</span>`}</td>
           <td><span class="pill">${esc(p.estado)}</span>${p.esquemaAnterior
             ? ` <span class="muted" title="Registro del esquema anterior: aceptada y operando, sin contrato redactado">histórico</span>` : ""}</td>
           <td>${p.contratoId
             ? `<span class="muted">${esc(numeroContrato(p.contratoId))}</span>`
+            : p.presupuestoId ? `<span class="muted">${esc(numeroPresupuesto(p.presupuestoId))}</span>`
             : (p.estado === "Aceptada" ? `<span class="muted">pendiente</span>` : "—")}</td>
         </tr>`).join("")}</tbody>
       </table></div>
@@ -189,6 +193,8 @@
   }
 
   const numeroContrato = (id) => (contratos().find((c) => c.id === id)?.numero) || id;
+  const presupuestos = () => global.state?.presupuestos || [];
+  const numeroPresupuesto = (id) => (presupuestos().find((x) => x.id === id)?.numero) || id;
 
   // ==========================================================================
   // Detalle
@@ -212,13 +218,16 @@
           </p>
         </div>
         <button class="btn primary" onclick="verDocumento('propuesta','${esc(p.id)}')">👁 Ver propuesta / PDF</button>
-        ${p.tipo === "monitoreo" ? "" : `<button class="btn" onclick="generarPropuestaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`}
+        ${p.tipo === "monitoreo" || p.tipo === "venta" ? "" : `<button class="btn" onclick="generarPropuestaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`}
         ${puedeEditar && !["Aceptada", "Rechazada"].includes(p.estado)
           ? `<a class="btn ghost" href="#propform/${esc(p.id)}">Editar</a>` : ""}
         ${accionesEtapa(p, contrato)}
       </div>
 
-      ${p.tipo === "monitoreo" ? (!p.equipos.length ? `<div class="card interno" style="margin-top:16px">
+      ${p.tipo === "venta" ? (!p.equipos.length || !(p.economico.precio > 0) ? `<div class="card interno" style="margin-top:16px">
+        <b>La propuesta sale incompleta.</b> Falta${!p.equipos.length && !(p.economico.precio > 0) ? "n el equipo y el precio"
+          : !p.equipos.length ? " el equipo ofrecido" : " el precio"}.
+      </div>` : "") : p.tipo === "monitoreo" ? (!p.equipos.length ? `<div class="card interno" style="margin-top:16px">
         <b>Faltan los equipos.</b> El canon del SaaS se aplica por equipo conectado.
       </div>` : "") : !p.plan?.id || !p.equipos.length ? `<div class="card interno" style="margin-top:16px">
         <b>La propuesta sale incompleta.</b> Falta${!p.plan?.id && !p.equipos.length ? "n el plan y los equipos"
@@ -236,7 +245,7 @@
           ? ` Cuando quieras formalizarla, usá <b>Generar contrato</b>.` : ""}
       </div>` : ""}
 
-      <div class="grid-kpi" style="margin:18px 0">
+      ${p.tipo === "venta" ? kpisVenta(p) : `<div class="grid-kpi" style="margin:18px 0">
         <div class="kpi">
           <div class="label">Canon propuesto</div>
           <div class="num num-md">${money(p.economico.canonMensual, p.economico.moneda)}</div>
@@ -259,7 +268,15 @@
           <div class="num num-lg">${p.vigenciaPropuesta.meses}</div>
           <div class="sub">meses</div>
         </div>
-      </div>
+      </div>`}
+
+      ${p.presupuestoId ? `<div class="card" style="margin-bottom:18px">
+        <h3>Etapa 2 · presupuesto de venta</h3>
+        <p style="margin:8px 0 0">
+          <b>${esc(numeroPresupuesto(p.presupuestoId))}</b> · ${esc(presupuestos().find((x) => x.id === p.presupuestoId)?.estado || "")}
+          <a class="btn sm ghost" href="#presudetalle/${esc(p.presupuestoId)}" style="margin-left:10px">Ver presupuesto</a>
+        </p>
+      </div>` : ""}
 
       ${contrato ? `<div class="card" style="margin-bottom:18px">
         <h3>Etapa 2 · contrato</h3>
@@ -274,6 +291,7 @@
       <div class="card">
         <h3>Lo que se ofrece</h3>
         ${p.tipo === "monitoreo" ? `<p style="margin:8px 0 0"><span class="pill-plan">SaaS de Gestión y Monitoreo Cryo</span></p>` : ""}
+        ${p.tipo === "venta" ? `<p style="margin:8px 0 0"><span class="pill-plan">Venta de equipo con plan de pago</span></p>` : ""}
         ${p.plan?.id ? `<p style="margin:8px 0 0"><span class="pill-plan">${esc(p.plan.etiquetaPublica
           || CAT().PLANES[p.plan.id]?.etiquetaPublica || p.plan.id)}</span></p>` : ""}
         ${p.equipos.length ? `<table class="data" style="margin-top:12px">
@@ -284,9 +302,9 @@
               ? `<br><span class="muted" style="font-size:12px">entra el ${esc(fechaCorta(eq.ingreso))}${eq.garantiaHasta ? ` · garantía hasta ${esc(fechaCorta(eq.garantiaHasta))}` : ""}</span>` : ""}</td>
           </tr>`).join("")}</tbody>
         </table>` : `<p class="muted" style="margin-top:12px">Sin equipos cargados.</p>`}
-        <p style="margin-top:14px"><b>Alcance:</b> ${p.tipo === "monitoreo"
+        ${p.tipo === "venta" ? detalleVenta(p) : `<p style="margin-top:14px"><b>Alcance:</b> ${p.tipo === "monitoreo"
           ? "plataforma completa por equipo conectado (criogenia, producción, hallazgos, turnos, benchmarks, metas, worklist, línea de tiempo, multi-sede)."
-          : esc(resumenAlcance(p.cobertura || {}, p.equipos))}</p>
+          : esc(resumenAlcance(p.cobertura || {}, p.equipos))}</p>`}
         ${p.tipo === "monitoreo" && (p.economico.condicionesPrecio || []).length
           ? `<p style="margin-top:8px"><b>Condiciones del precio:</b> ${p.economico.condicionesPrecio.map(esc).join(" · ")}</p>` : ""}
         ${(p.economico.tramos || []).length ? `<p style="margin-top:14px"><b>Canon por tramos:</b>
@@ -304,6 +322,54 @@
     `;
   }
 
+  /** Lo que mira quien vende: precio, cuánto se financia y en cuántas cuotas. */
+  function kpisVenta(p) {
+    const plan = E.planPagoVenta(p);
+    const mon = p.economico.moneda;
+    return `<div class="grid-kpi" style="margin:18px 0">
+        <div class="kpi">
+          <div class="label">Precio</div>
+          <div class="num num-md">${money(plan.precio, mon)}</div>
+          <div class="sub">${p.economico.incluyeIVA ? "IVA incluido" : "+ IVA"}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Financiado</div>
+          <div class="num num-md">${plan.pct.financiado == null ? "—" : `${num(plan.pct.financiado, plan.pct.financiado % 1 ? 1 : 0)}%`}</div>
+          <div class="sub">${plan.cuotas ? `${plan.cuotas} cuotas de ${money(plan.importeCuota, mon)}` : "sin cuotas"}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Al inicio</div>
+          <div class="num num-md">${money(plan.toma + plan.anticipo, mon)}</div>
+          <div class="sub">${[plan.toma ? `toma ${money(plan.toma, mon)}` : "", plan.anticipo ? `anticipo ${money(plan.anticipo, mon)}` : ""].filter(Boolean).join(" · ") || "—"}</div>
+        </div>
+        <div class="kpi">
+          <div class="label">Estado</div>
+          <div class="num num-md">${esc(p.estado)}</div>
+          <div class="sub">${esc(p.fechas.resuelto || p.fechas.enviado || p.fechas.creado || "")}</div>
+        </div>
+      </div>
+      ${plan.excede ? `<div class="card interno" style="margin-bottom:18px"><b>La toma y el anticipo superan el precio</b> en ${money(plan.excede, mon)}.</div>` : ""}`;
+  }
+
+  function detalleVenta(p) {
+    const plan = E.planPagoVenta(p);
+    const eco = p.economico;
+    const mon = eco.moneda;
+    const fila = (l, v, pct) => `<tr><td>${l}</td><td class="num">${pct == null ? "" : `${num(pct, pct % 1 ? 1 : 0)}%`}</td><td class="num">${v}</td></tr>`;
+    return `<table class="data" style="margin-top:14px">
+        <thead><tr><th>Plan de pago</th><th class="num">%</th><th class="num">Importe</th></tr></thead>
+        <tbody>
+          ${fila("<b>Precio</b>", `<b>${money(plan.precio, mon)}</b>`, null)}
+          ${eco.tomaUsado ? fila(`Toma: ${esc(eco.tomaUsado.descripcion || "equipo usado")}`, money(plan.toma, mon), plan.pct.toma) : ""}
+          ${plan.anticipo ? fila("Anticipo", money(plan.anticipo, mon), plan.pct.anticipo) : ""}
+          ${plan.financiado ? fila(plan.cuotas ? `Financiado: ${plan.cuotas} cuotas sin interés de ${money(plan.importeCuota, mon)}` : "Saldo sin cuotas", money(plan.financiado, mon), plan.pct.financiado) : ""}
+        </tbody>
+      </table>
+      ${eco.garantiaMeses ? `<p style="margin-top:10px"><b>Garantía:</b> ${eco.garantiaMeses} meses.</p>` : ""}
+      ${eco.incluye.length ? `<p style="margin-top:8px"><b>Incluye:</b> ${eco.incluye.map(esc).join(" · ")}</p>` : ""}
+      ${eco.beneficios.length ? `<p style="margin-top:8px"><b>Otros beneficios:</b> ${eco.beneficios.map(esc).join(" · ")}</p>` : ""}`;
+  }
+
   /** Botones que dependen de en qué etapa está la propuesta. */
   function accionesEtapa(p, contrato) {
     if (!P.puedeSobre(rol(), "propuestas", "editar", p, global.state?.user)) return "";
@@ -314,6 +380,10 @@
       return `<button class="btn primary" onclick="aceptarPropuesta('${esc(p.id)}')">Aceptar</button>
               <button class="btn" onclick="nuevaVersionPropuesta('${esc(p.id)}')" title="El cliente pidió cambios: se guarda esta versión tal como salió y se abre la siguiente">↻ Renegociar · versión ${(p.version || 1) + 1}</button>
               <button class="btn ghost" onclick="rechazarPropuesta('${esc(p.id)}')">Rechazar</button>`;
+    }
+    if (p.estado === "Aceptada" && p.tipo === "venta") {
+      return p.presupuestoId ? ""
+        : `<button class="btn primary" onclick="generarPresupuestoVenta('${esc(p.id)}')" title="Formaliza la venta en un presupuesto con estas condiciones">Generar presupuesto</button>`;
     }
     if (p.estado === "Aceptada" && !contrato) {
       return `<button class="btn primary" onclick="generarContrato('${esc(p.id)}')">Generar contrato</button>`;
@@ -330,6 +400,13 @@
     const d = [];
     const ca = Number(a.economico?.canonMensual) || 0, cb = Number(b.economico?.canonMensual) || 0;
     if (ca !== cb) d.push(`canon ${money(ca, a.economico?.moneda)} → ${money(cb, b.economico?.moneda)}`);
+    // Venta: lo que se renegocia es el precio y cómo se paga.
+    const pa = E.planPagoVenta(a), pb = E.planPagoVenta(b);
+    if (pa.precio !== pb.precio) d.push(`precio ${money(pa.precio, a.economico?.moneda)} → ${money(pb.precio, b.economico?.moneda)}`);
+    if (pa.toma !== pb.toma) d.push(`toma ${money(pa.toma, a.economico?.moneda)} → ${money(pb.toma, b.economico?.moneda)}`);
+    if (pa.anticipo !== pb.anticipo) d.push(`anticipo ${money(pa.anticipo, a.economico?.moneda)} → ${money(pb.anticipo, b.economico?.moneda)}`);
+    if (pa.cuotas !== pb.cuotas) d.push(`cuotas ${pa.cuotas} → ${pb.cuotas}`);
+    if ((a.economico?.garantiaMeses ?? null) !== (b.economico?.garantiaMeses ?? null)) d.push(`garantía ${a.economico?.garantiaMeses ?? "—"} → ${b.economico?.garantiaMeses ?? "—"} meses`);
     const clave = (e) => [e.marca, e.modelo, e.ubicacion].join("|");
     const ea = new Set((a.equipos || []).map(clave)), eb = new Set((b.equipos || []).map(clave));
     const mas = [...eb].filter((x) => !ea.has(x)).length, menos = [...ea].filter((x) => !eb.has(x)).length;
@@ -352,11 +429,11 @@
     return `<div class="card" style="margin-bottom:18px">
       <h3>Negociación · ${todas.length} versiones</h3>
       <table class="data" style="margin-top:10px">
-        <thead><tr><th>Versión</th><th>Enviada</th><th class="num">Canon</th><th>Equipos</th><th>Qué cambió</th><th>Por qué</th></tr></thead>
+        <thead><tr><th>Versión</th><th>Enviada</th><th class="num">${p.tipo === "venta" ? "Precio" : "Canon"}</th><th>Equipos</th><th>Qué cambió</th><th>Por qué</th></tr></thead>
         <tbody>${todas.map((v, i) => `<tr${v === actual ? ' style="font-weight:600"' : ""}>
           <td>v${v.n}${v === actual ? ` <span class="pill">${p.estado === "Aceptada" ? "acuerdo final" : "actual"}</span>` : ""}</td>
           <td>${v.enviado ? esc(fechaCorta(v.enviado)) : '<span class="muted">sin enviar</span>'}</td>
-          <td class="num">${money(v.economico?.canonMensual, v.economico?.moneda)}</td>
+          <td class="num">${money(p.tipo === "venta" ? v.economico?.precio : v.economico?.canonMensual, v.economico?.moneda)}</td>
           <td>${(v.equipos || []).length}</td>
           <td class="muted">${i ? esc(diferencias(todas[i - 1], v)) : "primera versión"}</td>
           <td class="muted">${esc((p.versiones.find((x) => x.n === v.n - 1) || {}).motivo || (i ? "" : "—"))}</td>
@@ -500,6 +577,7 @@
             <select id="pfTipo" onchange="document.getElementById('pfCard').dataset.tipo = this.value">
               <option value="mantenimiento"${d.tipo !== "monitoreo" ? " selected" : ""}>Programa de mantenimiento (NexoCare)</option>
               <option value="monitoreo"${d.tipo === "monitoreo" ? " selected" : ""}>SaaS de Gestión y Monitoreo Cryo</option>
+              <option value="venta"${d.tipo === "venta" ? " selected" : ""}>Venta de equipo con plan de pago</option>
             </select></div>
         </div>
         <div class="form-grid">
@@ -532,7 +610,7 @@
             <textarea id="pfCondPrecio" rows="2" placeholder="-20% DTO · por equipo abonado">${esc((d.economico.condicionesPrecio || []).join("\n"))}</textarea></div>
         </div>
         <div class="form-grid">
-          <div class="field"><label for="pfMeses">Vigencia propuesta (meses)</label>
+          <div class="field no-venta"><label for="pfMeses">Vigencia propuesta (meses)</label>
             <input type="number" id="pfMeses" min="1" value="${d.vigenciaPropuesta.meses}" /></div>
           <div class="field"><label for="pfValidez">Validez de la propuesta (días)</label>
             <input type="number" id="pfValidez" min="1" value="${d.validezDias}" /></div>
@@ -545,14 +623,15 @@
             <input id="pfFormaPago" value="${esc(d.economico.formaPago)}" placeholder="Facturación mensual." /></div>
         </div>
         <div class="form-grid">
-          <div class="field"><label for="pfAjuste">Ajuste</label>
+          <div class="field no-venta"><label for="pfAjuste">Ajuste</label>
             <input id="pfAjuste" value="${esc(d.economico.ajuste)}" placeholder="Anual, según variación de costos." /></div>
-          <div class="field"><label for="pfInicio">Inicio estimado</label>
+          <div class="field"><label for="pfInicio">Inicio estimado <span class="hint solo-venta">· en una venta, la entrega</span></label>
             <input type="date" id="pfInicio" value="${esc(d.vigenciaPropuesta.inicioEstimado || "")}" /></div>
         </div>
+        ${bloqueVenta(d)}
         <div class="solo-mant">${global.bloqueTramos ? global.bloqueTramos(d.economico.tramos, "pfTramos") : ""}</div>
         <div class="check-row" style="margin:12px 0 12px">
-          <label><input type="checkbox" id="pfIVA" ${d.economico.incluyeIVA ? "checked" : ""}> El canon incluye IVA</label>
+          <label><input type="checkbox" id="pfIVA" ${d.economico.incluyeIVA ? "checked" : ""}> Los valores incluyen IVA</label>
           <label class="solo-mant"><input type="checkbox" id="pfRelev" ${d.cobertura?.relevamientoInicial !== false ? "checked" : ""}> Relevamiento técnico inicial sin cargo</label>
         </div>
 
@@ -568,7 +647,7 @@
         ${bloqueAlcance(d.cobertura || {})}
         </div>
 
-        <h3 style="margin-top:8px">Equipos alcanzados</h3>
+        <h3 style="margin-top:8px"><span class="no-venta">Equipos alcanzados</span><span class="solo-venta">Equipo ofrecido</span></h3>
         <div class="equipos-list" id="pfEquipos" data-total="#pfCanon">${(d.equipos || []).map(filaEquipo).join("")}</div>
         <button type="button" class="btn sm" onclick="const l = document.getElementById('pfEquipos'); l.insertAdjacentHTML('beforeend', filaEquipoProp()); sumarCanonEquipos(l)">+ Equipo</button>
 
@@ -587,6 +666,66 @@
     const sp = document.getElementById("pfPlan");
     if (sp) sp.onchange = () => sp.value && alcanceDesdePlan();
     if (global.sumarCanonEquipos) global.sumarCanonEquipos(document.getElementById("pfEquipos"));
+    calcularPlanForm();
+  }
+
+  /**
+   * Campos de la venta. El saldo financiado no se carga: se muestra lo que
+   * queda del precio después de la toma y el anticipo, con su porcentaje.
+   */
+  function bloqueVenta(d) {
+    const eco = d.economico || {};
+    const v = (x) => (x == null ? "" : esc(x));
+    return `<div class="solo-venta">
+      <h3 style="margin-top:8px">Precio y plan de pago</h3>
+      <div class="form-grid">
+        <div class="field"><label for="pfvPrecio">Precio del equipo</label>
+          <input type="number" id="pfvPrecio" min="0" step="any" value="${v(eco.precio)}" oninput="calcularPlanForm()" /></div>
+        <div class="field"><label for="pfvAnticipo">Anticipo</label>
+          <input type="number" id="pfvAnticipo" min="0" step="any" value="${v(eco.anticipo)}" oninput="calcularPlanForm()" placeholder="Vacío = sin anticipo" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label for="pfvTomaDesc">Equipo que se toma como parte de pago</label>
+          <input id="pfvTomaDesc" value="${v(eco.tomaUsado?.descripcion)}" placeholder="Marca, modelo y campo. Vacío = sin toma" /></div>
+        <div class="field"><label for="pfvTomaValor">Valor reconocido por el usado</label>
+          <input type="number" id="pfvTomaValor" min="0" step="any" value="${v(eco.tomaUsado?.valor)}" oninput="calcularPlanForm()" /></div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label for="pfvCuotas">Cuotas sin interés para el saldo</label>
+          <input type="number" id="pfvCuotas" min="0" step="1" value="${eco.financiacion?.cuotas || ""}" oninput="calcularPlanForm()" /></div>
+        <div class="field"><label for="pfvInicioCuotas">Desde cuándo corren las cuotas</label>
+          <input id="pfvInicioCuotas" value="${v(eco.financiacion?.inicio)}" placeholder="a partir de los 30 días de la puesta en marcha" /></div>
+      </div>
+      <p class="muted" id="pfvResumen" style="margin:4px 0 12px"></p>
+      <div class="form-grid">
+        <div class="field"><label for="pfvGarantia">Garantía del equipo (meses)</label>
+          <input type="number" id="pfvGarantia" min="0" step="1" value="${v(eco.garantiaMeses)}" placeholder="Vacío = no se ofrece" /></div>
+        <div class="field"><label for="pfvIva">Alícuota de IVA (%)</label>
+          <input type="number" id="pfvIva" min="0" step="0.5" value="${v(eco.ivaPct ?? 21)}" />
+          <span class="hint">Pasa al presupuesto de venta. Revisá la que corresponde al equipo.</span></div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label for="pfvIncluye">Qué incluye la provisión <span class="hint">(una por línea)</span></label>
+          <textarea id="pfvIncluye" rows="4" placeholder="Desinstalación y retiro del equipo actual&#10;Traslado, instalación y puesta en marcha&#10;Capacitación de aplicaciones">${esc((eco.incluye || []).join("\n"))}</textarea></div>
+        <div class="field"><label for="pfvBeneficios">Otros beneficios <span class="hint">(una por línea; toma, cuotas, anticipo y garantía se escriben solos)</span></label>
+          <textarea id="pfvBeneficios" rows="4" placeholder="Primer preventivo sin cargo">${esc((eco.beneficios || []).join("\n"))}</textarea></div>
+      </div>
+    </div>`;
+  }
+
+  /** Lo que queda financiado y los porcentajes, mientras se escribe. */
+  function calcularPlanForm() {
+    const el = document.getElementById("pfvResumen");
+    if (!el) return;
+    const n = (id) => document.getElementById(id).value;
+    const plan = E.planPagoVenta({ economico: { precio: n("pfvPrecio"), anticipo: n("pfvAnticipo"),
+      tomaUsado: { valor: n("pfvTomaValor") }, financiacion: { cuotas: n("pfvCuotas") } } });
+    const mon = document.getElementById("pfMoneda")?.value || "USD";
+    const pc = (x) => (x == null ? "—" : `${num(x, x % 1 ? 1 : 0)}%`);
+    el.innerHTML = !plan.precio ? "Cargá el precio para ver el plan."
+      : plan.excede ? `<b style="color:var(--danger,#c0392b)">La toma y el anticipo superan el precio en ${money(plan.excede, mon)}.</b>`
+      : `Toma ${pc(plan.pct.toma)} · anticipo ${pc(plan.pct.anticipo)} · <b>financiado ${money(plan.financiado, mon)} (${pc(plan.pct.financiado)})</b>${plan.cuotas
+        ? ` en ${plan.cuotas} cuotas de <b>${money(plan.importeCuota, mon)}</b>` : plan.financiado ? " · <b>faltan las cuotas</b>" : ""}`;
   }
 
   /** El canon por equipo de un SaaS: el que comparten todos los equipos. */
@@ -653,7 +792,7 @@
 
     // SaaS: un canon por equipo conectado, sin plan ni alcance de
     // mantenimiento. El canon de cada equipo sale del campo único.
-    const tipo = val("pfTipo") === "monitoreo" ? "monitoreo" : "mantenimiento";
+    const tipo = ["monitoreo", "venta"].includes(val("pfTipo")) ? val("pfTipo") : "mantenimiento";
     let canonTotal = sumaEquipos ?? val("pfCanon");
     const extraSaaS = {};
     if (tipo === "monitoreo") {
@@ -663,6 +802,23 @@
       canonTotal = equipos.length ? E.canonPorEquipos(equipos) : porEquipo;
       extraSaaS.implementacion = val("pfImpl") === "" ? null : Number(val("pfImpl"));
       extraSaaS.condicionesPrecio = val("pfCondPrecio").split("\n").map((x) => x.trim()).filter(Boolean);
+    }
+    // Venta: sin canon. Precio, toma, anticipo y cuotas; el saldo lo calcula
+    // el esquema.
+    if (tipo === "venta") {
+      equipos.forEach((e) => { e.canonMensual = null; delete e.ingreso; delete e.garantiaHasta; });
+      canonTotal = 0;
+      const lineas = (x) => val(x).split("\n").map((l) => l.trim()).filter(Boolean);
+      Object.assign(extraSaaS, {
+        precio: val("pfvPrecio") === "" ? null : Number(val("pfvPrecio")),
+        anticipo: val("pfvAnticipo") === "" ? null : Number(val("pfvAnticipo")),
+        tomaUsado: val("pfvTomaDesc") || val("pfvTomaValor") !== ""
+          ? { descripcion: val("pfvTomaDesc"), valor: Number(val("pfvTomaValor")) || 0 } : null,
+        financiacion: { cuotas: Number(val("pfvCuotas")) || 0, inicio: val("pfvInicioCuotas") },
+        garantiaMeses: val("pfvGarantia") === "" ? null : Number(val("pfvGarantia")),
+        ivaPct: val("pfvIva") === "" ? 21 : Number(val("pfvIva")),
+        incluye: lineas("pfvIncluye"), beneficios: lineas("pfvBeneficios"),
+      });
     }
 
     const reg = {
@@ -677,13 +833,13 @@
         canonMensual: canonTotal, moneda: val("pfMoneda"),
         formaPago: val("pfFormaPago"), incluyeIVA: document.getElementById("pfIVA").checked,
         valorReferencia: val("pfReferencia") || null, ajuste: val("pfAjuste"),
-        tramos: tipo === "monitoreo" ? [] : tramos,
+        tramos: tipo === "mantenimiento" ? tramos : [],
         ...extraSaaS,
       },
-      plan: tipo === "monitoreo" ? {} : plan, equipos,
+      plan: tipo === "mantenimiento" ? plan : {}, equipos,
       // El contrato que sale de un SaaS cubre solo el monitoreo: sin esto
       // heredaba preventivos o bobinas de una cobertura cargada antes.
-      cobertura: tipo === "monitoreo" ? { saasMonitoreo: true }
+      cobertura: tipo === "monitoreo" ? { saasMonitoreo: true } : tipo === "venta" ? {}
         : { ...cobertura, relevamientoInicial: document.getElementById("pfRelev").checked },
       vigenciaPropuesta: { ...(anterior?.vigenciaPropuesta || {}),
         meses: val("pfMeses"), inicioEstimado: val("pfInicio") || null },
@@ -725,7 +881,9 @@
     const p = propuestas().find((x) => x.id === id);
     if (!p) return;
     // Al enviar se decide si lleva comisión (ver vistas/comisiones.js).
-    if (global.marcarComision &&
+    // La venta se marca en el presupuesto que la formaliza: es lo que se
+    // factura y lo que libera la comisión con cada cuota cobrada.
+    if (p.tipo !== "venta" && global.marcarComision &&
         !global.NEXO_COMISIONES.marcaDe("Propuesta", p.id, global.state?.marcasComision) &&
         !(await global.marcarComision("Propuesta", p.id, { alGuardar: "Guardar y enviar" }))) return;
     // El primer envío no se pisa: mide cuánto tardó en convertirse. Cada
@@ -743,7 +901,8 @@
     if (!p) return;
     if (await guardar({ ...p, estado: "Aceptada", fechas: { ...p.fechas, resuelto: E.hoy() } },
         `Propuesta ${p.numero} aceptada`)) {
-      global.toast("Aceptada · ahora se puede redactar el contrato");
+      global.toast(p.tipo === "venta" ? "Aceptada · ahora se genera el presupuesto de venta"
+        : "Aceptada · ahora se puede redactar el contrato");
       global.router();
     }
   }
@@ -826,6 +985,92 @@
     location.hash = "detalle/" + contrato.id;
   }
 
+  /**
+   * Etapa 2 de una venta: el presupuesto que formaliza lo aceptado.
+   *
+   * Lleva el equipo al precio pactado, el plan de pago como forma de pago y
+   * la garantía en el anexo, para que nadie tenga que volver a tipearlos. El
+   * presupuesto cuelga de un ticket (es la regla de todos los presupuestos):
+   * si la propuesta no tenía uno, se abre como pedido de venta de equipo.
+   */
+  async function generarPresupuestoVenta(id) {
+    const p = propuestas().find((x) => x.id === id);
+    if (!p || p.tipo !== "venta") return;
+    if (p.estado !== "Aceptada") {
+      global.toast("El presupuesto se emite recién con la propuesta aceptada", true, true);
+      return;
+    }
+    if (p.presupuestoId) { location.hash = "presudetalle/" + p.presupuestoId; return; }
+    const plan = E.planPagoVenta(p);
+    const eco = p.economico;
+    const cli = clientes().find((c) => c.id === p.clienteId) || {};
+    const eq = p.equipos[0] || {};
+    const MOD = { MRI: "Resonador Magnético", CT: "Tomógrafo" };
+    const nombreEq = [eq.marca, eq.modelo].filter(Boolean).join(" ").trim();
+    const titulo = `Provisión de ${[MOD[eq.modalidad], nombreEq].filter(Boolean).join(" ") || "equipo"}`;
+
+    if (!confirm(
+      `Se va a crear el presupuesto de venta a partir de ${p.numero}${p.version > 1 ? ` (versión ${p.version})` : ""}.\n\n` +
+      `Cliente: ${cli.nombreComercial || "—"}\n${titulo}: ${money(plan.precio, eco.moneda)}\n\n` +
+      `Queda en borrador para revisarlo antes de enviarlo.`)) return;
+
+    const hoyF = E.hoy();
+    const usuario = global.state?.user || "—";
+    const bloqueCli = {
+      nombreComercial: cli.nombreComercial || "",
+      razonesSociales: cli.cuit || cli.razonSocial
+        ? [{ razonSocial: cli.razonSocial || cli.nombreComercial || "", cuit: cli.cuit || "", domicilio: "", principal: true }] : [],
+      contacto: cli.contacto || "", localidad: cli.localidad || "", provincia: cli.provincia || "",
+    };
+
+    let numeroPre = null;
+    let tk = p.ticketId ? (global.state.tickets || []).find((t) => t.id === p.ticketId) : null;
+    try {
+      if (!tk) {
+        tk = { id: "tk_" + Date.now(), numero: global.proxNumeroTicket(), fecha: hoyF, cliente: structuredClone(bloqueCli),
+          tipoPedido: "equipo", pais: p.pais, descripcion: `${titulo} · ${p.numero}`, estado: "abierto", presupuestoIds: [],
+          usuario, historial: [{ estado: "abierto", fecha: hoyF, usuario }] };
+        // Ticket y presupuesto comparten correlativo: el presupuesto lleva el
+        // número del pedido (TK-20261205 → P20261205).
+        numeroPre = tk.numero.replace(/^TK-/, "P");
+        global.state.tickets = [...(global.state.tickets || []), tk];
+        await global.persist(`Ticket ${tk.numero} desde ${p.numero}`, "tickets", tk);
+      }
+      const V = global.NEXO_PROPUESTA_VENTA;
+      const pre = {
+        id: "pre_" + Date.now(), numero: global.numeroConPais(numeroPre || global.proxNumeroPresu(), p.pais),
+        tipo: "venta", subtipo: "equipo", titulo, estado: "borrador", fecha: hoyF, pais: p.pais,
+        ticketId: tk.id, ticketNumero: tk.numero, propuestaId: p.id,
+        cliente: structuredClone(bloqueCli),
+        items: [{ detalle: [MOD[eq.modalidad], nombreEq].filter(Boolean).join(" ") || "Equipo", sku: "", cantidad: 1, unitario: plan.precio }],
+        garantia: Number(eco.garantiaMeses) > 0
+          ? { aplica: true, dias: Math.round(Number(eco.garantiaMeses) * 30), texto: "" }
+          : { aplica: false, dias: 90, texto: "" },
+        economico: { moneda: eco.moneda, ivaPct: eco.ivaPct, incluyeIVA: eco.incluyeIVA, validezDias: 15,
+          formaPago: V ? V.textoPlanPago(p) : eco.formaPago, descuentoPct: 0, recurrencia: "unica" },
+        notas: [
+          ...(eco.incluye || []).map((x) => `Incluye: ${x}`),
+          eco.tomaUsado ? `La toma de ${eco.tomaUsado.descripcion || "el equipo usado"} se confirma con la inspección técnica previa al retiro.` : "",
+          `Formaliza la propuesta ${p.numero}${p.version > 1 ? ` (versión ${p.version})` : ""}.`,
+        ].filter(Boolean).join("\n"),
+        archivos: [], usuario, historialEstados: [{ estado: "borrador", fecha: hoyF, usuario }],
+      };
+      global.state.presupuestos = [...(global.state.presupuestos || []), pre];
+      await global.persist(`Presupuesto ${pre.numero} desde ${p.numero}`, "presupuestos", pre);
+      if (!tk.presupuestoIds.includes(pre.id)) {
+        tk.presupuestoIds.push(pre.id);
+        if (tk.estado === "abierto") { tk.estado = "presupuestado"; tk.historial.push({ estado: "presupuestado", fecha: hoyF, usuario }); }
+        await global.persist(`Ticket ${tk.numero}: presupuesto ${pre.numero}`, "tickets", tk);
+      }
+      // El vínculo de vuelta: sin esto la propuesta seguiría "sin formalizar".
+      await guardar({ ...p, presupuestoId: pre.id, ticketId: tk.id }, `Propuesta ${p.numero} → ${pre.numero}`);
+      global.toast(`Presupuesto ${pre.numero} creado en borrador`);
+      location.hash = "presudetalle/" + pre.id;
+    } catch (e) {
+      global.toast("Error: " + e.message, true, true);
+    }
+  }
+
   function proximoNumeroContrato() {
     const anio = String(new Date().getFullYear());
     const rx = new RegExp(`^CT-${anio}-(\\d{4})$`);
@@ -854,7 +1099,10 @@
       { titulo: "creada", valor: (p) => p.fechas.creado },
       { titulo: "enviada", valor: (p) => p.fechas.enviado },
       { titulo: "resuelta", valor: (p) => p.fechas.resuelto },
+      { titulo: "tipo", valor: (p) => p.tipo },
       { titulo: "canon_mensual", valor: (p) => p.economico.canonMensual },
+      { titulo: "precio_venta", valor: (p) => (p.tipo === "venta" ? p.economico.precio : "") },
+      { titulo: "pct_financiado", valor: (p) => (p.tipo === "venta" ? E.planPagoVenta(p).pct.financiado : "") },
       { titulo: "moneda", valor: (p) => p.economico.moneda },
       { titulo: "meses", valor: (p) => p.vigenciaPropuesta.meses },
       { titulo: "contrato", valor: (p) => (p.contratoId ? numeroContrato(p.contratoId) : "") },
@@ -880,6 +1128,6 @@
   Object.assign(global, {
     filaEquipoProp: filaEquipo, guardarPropuesta, enviarPropuesta, aceptarPropuesta, rechazarPropuesta,
     nuevaVersionPropuesta, alcanceDesdePlan, alcanceSoloManoObra,
-    generarContrato, exportarPropuestasCSV, limpiarFiltroProp, irPaginaProp,
+    generarContrato, generarPresupuestoVenta, calcularPlanForm, exportarPropuestasCSV, limpiarFiltroProp, irPaginaProp,
   });
 })(typeof window !== "undefined" ? window : globalThis);

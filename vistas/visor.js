@@ -106,7 +106,12 @@
       const p = (st.propuestas || []).find((x) => x.id === id);
       if (!p) return null;
       const cli = (st.clientes || []).find((c) => c.id === p.clienteId) || {};
-      if (p.tipo === "monitoreo") {
+      if (p.tipo === "venta") {
+        // Venta con plan de pago: documento propio (propuesta-venta.js), solo PDF.
+        const V = global.NEXO_PROPUESTA_VENTA;
+        html = V.renderPropuestaVentaHTML(V.construirPropuestaVenta(p, cli));
+        descarga = "";
+      } else if (p.tipo === "monitoreo") {
         // El SaaS tiene su documento (propuesta-saas.js) y sale solo en PDF.
         const S = global.NEXO_PROPUESTA_SAAS;
         html = S.renderPropuestaSaaSHTML(S.construirPropuestaSaaS(p, cli));

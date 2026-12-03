@@ -601,4 +601,9 @@ input.solo-lectura { background: var(--surface-2); color: var(--mut); cursor: no
 
 /* Formulario de propuesta: lo que se carga depende de qué se propone. */
 #pfCard[data-tipo="monitoreo"] .solo-mant, #pfCard[data-tipo="mantenimiento"] .solo-mon { display: none; }
+#pfCard:not([data-tipo="venta"]) .solo-venta,
+#pfCard[data-tipo="venta"] .solo-mant, #pfCard[data-tipo="venta"] .solo-mon, #pfCard[data-tipo="venta"] .no-venta { display: none; }
+#pfCard[data-tipo="venta"] #pfEquipos label:has([data-eq="canonMensual"]),
+#pfCard[data-tipo="venta"] #pfEquipos label:has([data-eq="ingreso"]),
+#pfCard[data-tipo="venta"] #pfEquipos label:has([data-eq="garantiaHasta"]) { display: none; }
 #pfCard[data-tipo="monitoreo"] #pfEquipos label:has([data-eq="canonMensual"]) { display: none; }
