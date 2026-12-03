@@ -109,7 +109,10 @@ function construirPresupuesto(p, opts = {}) {
     partes: `A continuación se detalla el presupuesto por la provisión de las partes indicadas. Cuando corresponda, se consigna el precio de lista y el precio con intercambio de la parte usada (core). Los repuestos podrán ser nuevos, usados o reacondicionados según disponibilidad y contexto.`,
     equipos: `A continuación se detalla el presupuesto por la provisión del equipamiento indicado y los conceptos asociados (logística, instalación, puesta en marcha y capacitación según se detalle). La operación se rige por las condiciones comerciales al pie.`,
   };
-  const intro = introPorTipo[tipo] || introPorTipo.servicio;
+  // La venta de un equipo completo se guarda como tipo "venta" con subtipo
+  // "equipo": sin mirar el subtipo salía con el texto de servicios técnicos.
+  const esEquipo = tipo === "equipos" || (tipo === "venta" && p.subtipo === "equipo");
+  const intro = (esEquipo ? introPorTipo.equipos : introPorTipo[tipo]) || introPorTipo.servicio;
 
   // ---------- Tabla de ítems ----------
   const cols = columnasItems(tipo, plantilla);
@@ -197,7 +200,7 @@ function construirPresupuesto(p, opts = {}) {
     const plazo = enLetras ? `${enLetras} (${dias}) días` : `${dias} días`;
     // Lo que se entrega es un trabajo o una parte, según el tipo. Nombrarlo
     // bien evita prometer garantía sobre algo que no se proveyó.
-    const objeto = tipo === "servicio" ? "del trabajo realizado" : "de la parte provista";
+    const objeto = tipo === "servicio" ? "del trabajo realizado" : esEquipo ? "del equipo provisto" : "de la parte provista";
     garantia = {
       plazo,
       // Un texto propio pisa el estándar, para el caso puntual que lo pida.

@@ -2466,6 +2466,65 @@ prueba("propuesta SaaS · tipo, implementación y condiciones del precio", () =>
   igual(N(N({ economico: { implementacion: null } })).economico.implementacion, null, "null no se vuelve 0 en la segunda vuelta");
 });
 
+// ===========================================================================
+// PROPUESTA DE VENTA CON PLAN DE PAGO (importes inventados)
+// ===========================================================================
+
+const ventaEj = (eco = {}, extra = {}) => E.ENTIDADES.propuestas.normalizar({
+  id: "prop_v1", numero: "PR-2026-0900", clienteId: "cli_x", tipo: "venta",
+  economico: { precio: 200000, anticipo: 40000, tomaUsado: { descripcion: "Equipo usado de prueba", valor: 20000 },
+    financiacion: { cuotas: 12 }, garantiaMeses: 6, ...eco }, ...extra });
+
+prueba("venta · el saldo financiado sale del precio, la toma y el anticipo", () => {
+  const plan = E.planPagoVenta(ventaEj());
+  igual([plan.financiado, plan.cuotas, plan.importeCuota], [140000, 12, 11666.67]);
+  igual([plan.pct.toma, plan.pct.anticipo, plan.pct.financiado], [10, 20, 70]);
+  igual(plan.excede, 0);
+  igual(E.planPagoVenta(ventaEj({ precio: null })).pct.financiado, null, "sin precio no hay porcentaje: no es 0%");
+  igual(E.planPagoVenta(ventaEj({ anticipo: 200000 })).excede, 20000, "toma + anticipo por encima del precio");
+  igual(E.planPagoVenta(ventaEj({ anticipo: 180000 })).cuotas, 0, "sin saldo no hay cuotas");
+});
+
+prueba("venta · null no se vuelve 0 en la segunda vuelta", () => {
+  const N = E.ENTIDADES.propuestas.normalizar;
+  const sin = N(N({ tipo: "venta", economico: {} }));
+  igual([sin.tipo, sin.economico.precio, sin.economico.anticipo, sin.economico.tomaUsado, sin.economico.garantiaMeses],
+    ["venta", null, null, null, null]);
+  const ceros = N(N({ tipo: "venta", economico: { anticipo: 0, garantiaMeses: 0, tomaUsado: { descripcion: "x", valor: 0 } } }));
+  igual([ceros.economico.anticipo, ceros.economico.garantiaMeses, ceros.economico.tomaUsado.valor], [0, 0, 0]);
+  const v = N(N(ventaEj({ incluye: [" Instalación ", ""], financiacion: { cuotas: 12, inicio: " a 30 días " } })));
+  igual([v.economico.incluye, v.economico.financiacion], [["Instalación"], { cuotas: 12, inicio: "a 30 días" }]);
+});
+
+prueba("venta · reglas: precio para enviar, cuotas para el saldo, no pasarse del precio", () => {
+  const ctx = { rol: "admin", propuestas: [], contratos: [], clientes: [] };
+  const borrador = ventaEj({ precio: null });
+  cierto(R.validar("propuestas", "crear", borrador, null, ctx), "un borrador sin precio se puede guardar");
+  rechaza("NX-040", () => R.validar("propuestas", "editar", { ...borrador, estado: "Enviada" }, borrador, ctx));
+  const sinCuotas = ventaEj({ financiacion: { cuotas: 0 } });
+  rechaza("NX-040", () => R.validar("propuestas", "editar", { ...sinCuotas, estado: "Enviada" }, sinCuotas, ctx));
+  rechaza("NX-040", () => R.validar("propuestas", "crear", ventaEj({ anticipo: 500000 }), null, ctx));
+  const ok = ventaEj();
+  cierto(R.validar("propuestas", "editar", { ...ok, estado: "Enviada" }, ok, ctx), "venta sin canon se envía");
+  const conPre = { ...ok, estado: "Aceptada", presupuestoId: "pre_1" };
+  rechaza("NX-070", () => R.validar("propuestas", "editar", { ...conPre, presupuestoId: null }, conPre, ctx));
+});
+
+prueba("venta · el presupuesto que la formaliza viaja con su propuesta por el adaptador", () => {
+  const idx = AD.indiceClientes(AD.clientesDesde({ tickets: [ticketViejo()] }));
+  const nuevo = AD.presupuestoANuevo(presuViejo({ propuestaId: "prop_v1" }), { indiceClientes: idx });
+  igual(nuevo.propuestaId, "prop_v1");
+  igual(AD.presupuestoAViejo(nuevo, {}).propuestaId, "prop_v1");
+  igual(AD.presupuestoANuevo(presuViejo({}), { indiceClientes: idx }).propuestaId, null);
+});
+
+prueba("venta · la comisión se marca en el presupuesto, no en la propuesta", () => {
+  const v = ventaEj({}, { estado: "Enviada", fechas: { creado: "2026-11-30", enviado: "2026-11-30" } });
+  const m = { ...v, id: "prop_m", tipo: "mantenimiento", economico: { canonMensual: 1000 } };
+  const pend = CM.operacionesPendientesDeMarca({ propuestas: [v, m], presupuestos: [], marcasComision: [] });
+  igual(pend.map((x) => x.op.id), ["prop_m"]);
+});
+
 prueba("canon por equipo · el total es la suma; sin precios por equipo, null", () => {
   igual(E.canonPorEquipos([{ canonMensual: 2900 }, { canonMensual: "2900" }, { canonMensual: null }, {}]), 5800);
   igual(E.canonPorEquipos([{ marca: "GE" }, { canonMensual: 0 }]), null, "sin precios por equipo el total sigue siendo el cargado");

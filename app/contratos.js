@@ -182,8 +182,10 @@ function propuestasAbiertas() {
 }
 // Aceptadas cuyo contrato todavía no se redactó. Las del esquema anterior
 // quedan afuera: están operando hace tiempo y no son trabajo comercial nuevo.
+// Una venta aceptada espera su presupuesto, no un contrato.
 function propuestasSinContrato() {
-  return (state.propuestas || []).filter((p) => p.estado === "Aceptada" && !p.contratoId && !p.esquemaAnterior);
+  return (state.propuestas || []).filter((p) => p.estado === "Aceptada" && !p.esquemaAnterior
+    && (p.tipo === "venta" ? !p.presupuestoId : !p.contratoId));
 }
 function renderPipeline() {
   const el = document.getElementById("view-pipeline");
@@ -203,7 +205,7 @@ function renderPipeline() {
       const html = col(ESTADO_LABEL[estId], cards);
       // Después de "Negociación" van las aceptadas que esperan contrato.
       return estId === "negociacion" && sinContrato.length
-        ? html + col("Aceptada · falta contrato", sinContrato.map(kcardProp)) : html;
+        ? html + col("Aceptada · falta formalizar", sinContrato.map(kcardProp)) : html;
     }).join("")}</div>`;
 }
 function kcardProp(p) {
@@ -211,11 +213,13 @@ function kcardProp(p) {
   const accion = state.soloLectura ? ""
     : p.estado === "Borrador" ? `<button class="btn sm" onclick="enviarPropuesta('${esc(p.id)}')">→ Enviada</button>`
     : p.estado === "Enviada" ? `<button class="btn sm" onclick="aceptarPropuesta('${esc(p.id)}')">✓ Aceptada</button>`
+    : p.estado === "Aceptada" && p.tipo === "venta" ? `<button class="btn sm" onclick="generarPresupuestoVenta('${esc(p.id)}')">Generar presupuesto</button>`
     : p.estado === "Aceptada" ? `<button class="btn sm" onclick="generarContrato('${esc(p.id)}')">Generar contrato</button>` : "";
   return `<div class="kcard">
     <div class="cli" onclick="location.hash='propdetalle/${esc(p.id)}'" style="cursor:pointer">${esc(cli)}</div>
-    <div class="meta">${esc(p.numero)} · ${p.equipos.length} equipos${p.fechas.enviado ? ` · enviada ${esc(p.fechas.enviado)}` : ""}</div>
-    <div class="row"><span class="num-usd">${money(p.economico.canonMensual, p.economico.moneda)}/mes</span>${accion}</div></div>`;
+    <div class="meta">${esc(p.numero)} · ${p.tipo === "venta" ? "venta" : `${p.equipos.length} equipos`}${p.fechas.enviado ? ` · enviada ${esc(p.fechas.enviado)}` : ""}</div>
+    <div class="row"><span class="num-usd">${p.tipo === "venta" ? money(p.economico.precio || 0, p.economico.moneda)
+      : `${money(p.economico.canonMensual, p.economico.moneda)}/mes`}</span>${accion}</div></div>`;
 }
 function kcard(c) {
   const next = nextEstado(c.estado);
