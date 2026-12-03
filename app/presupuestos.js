@@ -511,9 +511,10 @@ async function guardarPresu(isNew, id) {
   } catch (e) { toast("Error: " + e.message, true, true); }
 }
 // Impresión del presupuesto (misma línea que el contrato)
-function generarPresuPDF(id) {
+async function generarPresuPDF(id) {
   const p = presuPorId(id);
   if (!p) return;
+  await NEXO_FIRMA.cargar();
   const m = NEXO_PRESUPUESTO.construirPresupuesto(p, { plantilla: false });
   document.getElementById("printRoot").innerHTML = renderPresupuestoHTML(m);
   window.print();
@@ -571,8 +572,8 @@ function renderPresupuestoHTML(m) {
         ? `<p class="intro">${m.garantia.libre}</p>`
         : `<table class="eco">${m.garantia.puntos.map(([l, v]) => `<tr><th style="width:26%">${l}</th><td class="cond">${v}</td></tr>`).join("")}</table>`
     }` : ""}
-    <div class="sign">
-      <div><b>Por Nexolibre</b><br>Aclaración / cargo:</div>
+    <div class="sign" style="margin-top:${NEXO_FIRMA.MARGEN_SUPERIOR}">
+      ${NEXO_FIRMA.celdaHTML("Por Nexolibre", { plantilla: m.plantilla })}
       <div><b>Conformidad del Cliente · ${m.firmaCliente}</b><br>Aclaración / cargo:</div>
     </div>
     <div class="foot">${m.pie}${m.plantilla ? ' Los campos <span class="ph">[entre corchetes]</span> se completan al emitir.' : ""}<br>Nexolibre es miembro de <img src="${NEXO_BRAND.grupoNexo}" alt="Grupo Nexo" />.</div>`;

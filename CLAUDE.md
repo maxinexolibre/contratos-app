@@ -36,6 +36,7 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Tableros, gráficos, reportes | `app/tableros.js` | 7k |
 | Propuestas, facturación, marketing, vendedores | `vistas/*.js` | 6–8k c/u |
 | Documento de la propuesta del SaaS Cryo | `propuesta-saas.js` | 4k |
+| Firma de Nexolibre en los documentos (CEO) | `firma.js` | 1k |
 | Catálogo: pantallas y publicación en nexolibre.com | `vistas/catalogo.js` | 9k |
 
 **Empezá por la tabla, no por una búsqueda.** El repo entero son ~176 mil
@@ -81,6 +82,12 @@ sin cargo) y `economico.condicionesPrecio` (renglones de descuento). Al pasar a
 contrato queda con cobertura `{ saasMonitoreo: true }` y la implementación en
 las notas. Como cobertura de un contrato de mantenimiento también existe
 (`saasMonitoreo` en `planes.js` y `contrato.js`).
+
+Todo documento que firma Nexolibre (presupuesto, propuesta, contrato, en PDF y
+.docx) sale con la firma manuscrita de Gabriel V. Carmona, CEO, con nombre y
+cargo debajo: `firma.js` es el único lugar que lo define. La imagen vive en el
+repo **privado** (`data/v3/firma-nexolibre.png`) y no en este, que es público.
+En plantilla y sin conexión sale el bloque sin la imagen.
 
 El presupuesto lleva **Notas** (una por cada línea del campo) y un **Anexo I ·
 Garantía** de plazo configurable, 90 días por defecto, que se puede apagar por

@@ -227,6 +227,7 @@
       </div>
       <div class="ps-cta"><div><h3>Implementémoslo sobre sus equipos.</h3><p>Conectamos el PACS y en pocos días ven sus propios números.</p></div>
         <div class="c">contacto@nexolibre.com<br>+54 9 11 6741-0993</div></div>
+      ${global.NEXO_FIRMA.celdaHTML("Por Nexolibre", { estilo: `margin-top:${global.NEXO_FIRMA.MARGEN_SUPERIOR};width:40%;border-top:1px solid #645d56;padding-top:6px;font-size:11px;line-height:1.4;break-inside:avoid;page-break-inside:avoid` })}
       <p class="ps-grupo"><b>Grupo Nexo</b> · Nexolibre es miembro de Grupo Nexo · Argentina · Chile · Estados Unidos</p>`)}`;
   }
 

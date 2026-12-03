@@ -279,7 +279,8 @@ function renderPropuestaHTML(m) {
       <table>${m.condiciones.map(([l, v]) => `<tr><th>${l}</th><td>${v}</td></tr>`).join("")}</table>
       <p class="pp-aviso">${m.aviso}</p>
       <hr>
-      <p>${m.cierre}</p>`)}`;
+      <p>${m.cierre}</p>
+      ${NEXO_FIRMA.celdaHTML("Por Nexolibre", { estilo: `margin-top:${NEXO_FIRMA.MARGEN_SUPERIOR};width:45%;border-top:1px solid #645d56;padding-top:6px;font-size:11px;line-height:1.4;break-inside:avoid;page-break-inside:avoid` })}`)}`;
 }
 
 window.NEXO_PROPUESTA = { construirPropuesta, renderPropuestaHTML, OFICINAS };
