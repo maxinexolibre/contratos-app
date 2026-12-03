@@ -308,7 +308,9 @@ function renderPresuForm(id, ticketId) {
   if (!p.cliente.razonesSociales?.length) p.cliente.razonesSociales = [{ razonSocial: "", cuit: "", domicilio: "", principal: true }];
   window._draftPre = p;
   const eco = p.economico;
-  const ticketsAbiertos = state.tickets.filter((t) => TK_ESTADOS.find((e) => e.id === t.estado)?.grupo === "abierto" || t.id === p.ticketId);
+  // En un alta, guardar sin ticket crea uno: todo pedido queda en Tickets.
+  // Al editar no, para no inventarle un pedido de hoy a un presupuesto viejo.
+  const sinTicket = isNew ? "— Crear un ticket nuevo al guardar —" : "— sin ticket —";
   el.innerHTML = `
     <div class="kicker">${isNew ? "Alta" : "Edición"}</div>
     <div class="page-head"><h1>${isNew ? "Nuevo" : "Editar"} <span class="accent">presupuesto</span></h1></div>
@@ -317,7 +319,8 @@ function renderPresuForm(id, ticketId) {
         ${sel("Tipo de presupuesto", "tipo", p.tipo, Object.entries(PRE_TIPOS).map(([k, v]) => [k, v.label]))}
         ${sel("Subtipo (si es venta)", "subtipo", p.subtipo || "", Object.entries(PRE_SUBTIPOS))}
         <div class="field"><label>Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
-          <select data-path="ticketId" id="preTicket"><option value="">— sin ticket —</option>${ticketsAbiertos.map((t) => `<option value="${t.id}" ${p.ticketId === t.id ? "selected" : ""}>${esc(t.numero)} · ${esc(t.cliente?.nombreComercial || "")}</option>`).join("")}</select></div>
+          <select data-path="ticketId" id="preTicket">${opcionesTicket(p.cliente.nombreComercial, p.ticketId, sinTicket)}</select>
+          <span class="hint" id="preTicketAviso"></span></div>
         ${!isNew ? sel("Estado", "estado", p.estado, PRE_ESTADOS.map((e) => [e.id, e.label])) : ""}
         ${sel("Vendedor", "vendedorId", p.vendedorId || "", opcionesVendedor(p.vendedorId))}
         ${inp("Fecha de envío al cliente", "fechaEnvio", p.fechaEnvio || "", "", "date")}
@@ -367,6 +370,7 @@ function renderPresuForm(id, ticketId) {
   form.onsubmit = (e) => { e.preventDefault(); guardarPresu(isNew, id); };
   form.querySelector('[data-path="tipo"]').onchange = onTipoPresuChange;
   form.addEventListener("input", refrescarTotalesPresu);
+  conectarSelectorTicket("preTicket", form.querySelector('[data-path="cliente.nombreComercial"]'), "preTicketAviso", sinTicket);
   actualizarTipoHint();
   refrescarTotalesPresu();
 }
@@ -488,11 +492,19 @@ async function guardarPresu(isNew, id) {
     return o;
   }).filter((r) => r.razonSocial);
   if (p.cliente.razonesSociales.length && !p.cliente.razonesSociales.some((r) => r.principal)) p.cliente.razonesSociales[0].principal = true;
+  if (!p.cliente.nombreComercial && !p.cliente.razonesSociales.length) { toast("Falta el cliente", true, true); return; }
+  if (!p.cliente.nombreComercial && p.cliente.razonesSociales.length) p.cliente.nombreComercial = p.cliente.razonesSociales[0].razonSocial;
+  // Alta sin pedido previo: se crea el ticket, así nada queda fuera de Tickets.
+  if (isNew && !p.ticketId) {
+    try {
+      const nuevo = await crearTicketPara({ cliente: p.cliente, pais: p.pais, descripcion: p.titulo,
+        tipoPedido: p.tipo === "venta" ? (p.subtipo === "equipo" ? "equipo" : "parte") : "servicio" });
+      p.ticketId = nuevo.id;
+    } catch (e) { toast("No se pudo crear el ticket: " + e.message, true, true); return; }
+  }
   // denormalizar número de ticket para el documento
   const tk = p.ticketId ? ticketPorId(p.ticketId) : null;
   p.ticketNumero = tk?.numero || "";
-  if (!p.cliente.nombreComercial && !p.cliente.razonesSociales.length) { toast("Falta el cliente", true, true); return; }
-  if (!p.cliente.nombreComercial && p.cliente.razonesSociales.length) p.cliente.nombreComercial = p.cliente.razonesSociales[0].razonSocial;
   if (!isNew && prev !== p.estado) p.historialEstados.push({ estado: p.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   // Chile numera con sufijo: sin él, P20260709 de Chile y de Argentina eran
   // dos presupuestos distintos con el mismo número (pasó entre julio y octubre de 2026).

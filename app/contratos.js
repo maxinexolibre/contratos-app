@@ -907,6 +907,9 @@ function renderForm(id) {
         ${inp("Contacto", "cliente.contacto", c.cliente.contacto)}
         ${inp("Localidad", "cliente.localidad", c.cliente.localidad)}
         ${inp("Provincia", "cliente.provincia", c.cliente.provincia)}
+        <div class="field"><label>Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
+          <select data-path="ticketId" id="ctrTicket">${opcionesTicket(c.cliente.nombreComercial, c.ticketId, "— sin ticket —")}</select>
+          <span class="hint" id="ctrTicketAviso"></span></div>
       </div>
       <div style="margin-top:14px">
         <label style="font-weight:700;font-size:13px">Razones sociales <span class="hint">— un mismo cliente puede tener varias. Marcá cuál factura y firma el contrato.</span></label>
@@ -1002,6 +1005,9 @@ function renderForm(id) {
       </div>
     </form>`;
   document.getElementById("cform").onsubmit = (e) => { e.preventDefault(); guardarForm(isNew); };
+  // Un contrato cargado a mano no crea ticket (suele ser uno ya firmado),
+  // pero sí sugiere los pedidos abiertos de ese cliente que nadie respondió.
+  conectarSelectorTicket("ctrTicket", document.querySelector('#cform [data-path="cliente.nombreComercial"]'), "ctrTicketAviso", "— sin ticket —");
   // Sin esto el total del contrato quedaba editable hasta tocar un equipo y se
   // podía guardar un total que no era la suma.
   sumarCanonEquipos(document.getElementById("equipos"));
@@ -1393,10 +1399,12 @@ async function guardarForm(isNew) {
     c.historialEstados = c.historialEstados || [];
     c.historialEstados.push({ estado: c.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   }
+  c.ticketId = c.ticketId || null;
   if (isNew) state.data.push(c);
   else { const i = state.data.findIndex((x) => x.id === state.editId); state.data[i] = c; }
   try {
     await persist(`${isNew ? "Alta" : "Edición"} ${c.numero} · ${nombreCliente(c)}`);
+    try { await marcarTicketRespondido(c.ticketId ? ticketPorId(c.ticketId) : null, `Ticket: contrato ${c.numero}`); } catch { /* el ticket queda abierto; no frena el contrato */ }
     go("detalle/" + c.id);
     // Recién creada: se ofrece el .docx para editarlo y mandarlo.
     if (isNew) {
