@@ -1412,9 +1412,10 @@ const LEGAL = {
   garantiaReparacionDias: 90, limiteCanones: 3, confidAnios: 2,
   preavisoNoRenovacion: 60, indiceLabel: { US_CPI: "US CPI", IPC_INDEC: "IPC INDEC" },
 };
-function generarPDF(id) {
+async function generarPDF(id) {
   const c = state.data.find((x) => x.id === id);
   if (!c) return;
+  await NEXO_FIRMA.cargar();
   const m = NEXO_CONTRATO.construirContrato(c, { plantilla: false });
   document.getElementById("printRoot").innerHTML = renderContratoHTML(m);
   window.print();
@@ -1491,8 +1492,8 @@ function renderContratoHTML(m) {
     <h1 style="font-size:22px;color:#645d56">Términos y Condiciones Generales del Programa</h1>
     <p class="cl">${m.preambulo}</p>
     ${m.clausulas.map((cl) => `<div class="clause"><h3>${cl.titulo}</h3><p class="cl">${cl.cuerpo}</p></div>`).join("")}
-    <div class="sign">
-      <div><b>Por el Prestador · Nexolibre</b><br>Aclaración / cargo:</div>
+    <div class="sign" style="margin-top:${NEXO_FIRMA.MARGEN_SUPERIOR}">
+      ${NEXO_FIRMA.celdaHTML("Por el Prestador · Nexolibre", { plantilla: m.plantilla })}
       <div><b>Por el Cliente · ${m.firmaCliente}</b><br>Aclaración / cargo:</div>
     </div>
 

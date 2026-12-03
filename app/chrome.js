@@ -21,6 +21,9 @@ async function init() {
   } else {
     loadDemo();
   }
+  // La firma se baja en segundo plano: cuando alguien abre un documento ya
+  // está, y si no, cada documento la espera antes de armarse.
+  if (state.mode === "connected") NEXO_FIRMA.cargar();
   refreshWho();
   router();
 }

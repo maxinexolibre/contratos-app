@@ -19,7 +19,7 @@ const FUENTES = [
   "nucleo/esquema.js", "nucleo/permisos.js", "nucleo/reglas.js", "nucleo/kpi.js",
   "nucleo/almacen.js", "nucleo/adaptador.js", "nucleo/cambio.js",
   "nucleo/comisiones.js", "nucleo/repositorio.js", "nucleo/tabla.js",
-  "brand.js", "planes.js", "contrato.js", "presupuesto.js",
+  "brand.js", "firma.js", "planes.js", "contrato.js", "presupuesto.js",
   "app/base.js", "app/datos.js", "app/chrome.js", "app/contratos.js",
   "app/tickets.js", "app/presupuestos.js",
 ];

@@ -76,7 +76,8 @@
    * la impresión, así que la vista previa no es una maqueta parecida: es el
    * documento.
    */
-  function verDocumento(tipo, id) {
+  async function verDocumento(tipo, id) {
+    await global.NEXO_FIRMA?.cargar();
     const doc = htmlDocumento(tipo, id);
     if (!doc) return;
     abrir(doc.titulo, `<div class="visor-doc" id="visorDoc">${doc.html}</div>`, `
