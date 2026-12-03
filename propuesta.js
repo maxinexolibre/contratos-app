@@ -140,7 +140,14 @@ function construirPropuesta(p, cli = {}) {
   const importe = (v) => `${eco.moneda === "UF" ? "UF" : eco.moneda === "ARS" ? "ARS" : "USD"} ${em(`$${Number(v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}${sufijo}`;
   // El valor de referencia sólo tiene sentido si es mayor: mostrar uno igual
   // o menor que el canon anula el argumento de la condición especial.
-  const conReferencia = ref && canon && ref > canon;
+  // Con canon por equipo, el valor de referencia se carga por equipo: se
+  // compara contra el canon de un equipo, no contra el total. Comparado con el
+  // total (2 equipos) quedaba siempre menor y la referencia no salía.
+  const canonesEq = equipos.map((e) => Number(e.canonMensual) || 0).filter((v) => v > 0);
+  const canonUnicoEq = canonesEq.length && canonesEq.length === equipos.length && equipos.length > 1
+    && canonesEq.every((v) => v === canonesEq[0]) ? canonesEq[0] : null;
+  const base = canonUnicoEq ?? canon;
+  const conReferencia = ref && base && ref > base;
 
   const porEquipo = NEXO_ESQUEMA.canonPorEquipos(equipos) != null;
   const meses = Number(p.vigenciaPropuesta?.meses) || 12;
@@ -175,9 +182,9 @@ function construirPropuesta(p, cli = {}) {
     alcanceIntro: "El alcance del programa está diseñado alrededor de un principio simple: cada intervención debe reducir el riesgo de interrupción y extender la vida útil del equipo, en lugar de limitarse a resolver la falla del momento.",
     alcance, opcionales: textoOpcionales,
     economicaIntro: `Este programa reemplaza la incertidumbre de un mantenimiento reactivo por un costo previsible, planificado y sostenido en el tiempo. La institución pasa de administrar imprevistos a administrar un presupuesto conocido, con un equipo técnico que ya conoce ${elEquipo}, su historial y sus particularidades.`,
-    referencia: conReferencia ? importe(ref) : "",
+    referencia: conReferencia ? `${importe(ref)}${canonUnicoEq ? " por equipo" : ""}` : "",
     precioTitulo: conReferencia ? `Condición Comercial Especial para ${CLI}` : `Inversión mensual del Programa`,
-    precio: canon ? importe(canon) : "",
+    precio: canonUnicoEq ? `${importe(canonUnicoEq)} por equipo (total: ${importe(canon)})` : canon ? importe(canon) : "",
     precioNota: conReferencia
       ? `Esta condición responde al conocimiento técnico que Nexolibre tiene ${elEquipo.startsWith("el ") ? "del " + elEquipo.slice(3) : "de " + elEquipo}, a la relación construida entre ambas instituciones y a la intención de establecer con ${CLI} una relación técnica de largo plazo.`
       : "",

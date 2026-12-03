@@ -538,7 +538,7 @@
             <input type="number" id="pfValidez" min="1" value="${d.validezDias}" /></div>
         </div>
         <div class="form-grid">
-          <div class="field"><label for="pfReferencia">Valor de referencia (opcional)<span class="hint solo-mon"> · precio de lista por equipo, por mes</span></label>
+          <div class="field"><label for="pfReferencia">Valor de referencia (opcional)<span class="hint"> · por equipo, si el canon va por equipo</span></label>
             <input type="number" id="pfReferencia" min="0" step="50" value="${d.economico.valorReferencia ?? ""}"
               placeholder="Precio de lista, si el canon es una condición especial" /></div>
           <div class="field"><label for="pfFormaPago">Forma de pago</label>
