@@ -47,7 +47,7 @@ const state = {
   // cambia el significado de casi todos los números.
   paisActivo: "",
   user: localStorage.getItem(LS.user) || "",
-  ws: "contratos", // área de trabajo activa: 'contratos' | 'presupuestos'
+  ws: "inicio", // área de trabajo activa: una clave de SUBNAV (app/chrome.js)
   selected: new Set(),
   filtro: { q: "", estado: "", modalidad: "", moneda: "", facturacion: "" },
   filtroPre: { q: "", estado: "", tipo: "", pais: "", mes: "", pagina: 1 },

@@ -29,7 +29,8 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Padrón de clientes: grupos y sedes, parecidos, fusión | `nucleo/clientes.js` · `vistas/clientes.js` | 2k · 4k |
 | Estado global, constantes, fechas, migraciones | `app/base.js` | 4k |
 | API de GitHub, stores, persistencia, demo | `app/datos.js` | 4k |
-| Arranque, router, navegación, tema | `app/chrome.js` | 2k |
+| Arranque, router, áreas del menú y sub-menús, tema | `app/chrome.js` | 2k |
+| Tablero general (Inicio) y de Tickets, Propuestas, Equipo y Catálogo | `vistas/tableros-area.js` | 5k |
 | Pantallas de contratos | `app/contratos.js` | 17k |
 | Pantallas de tickets | `app/tickets.js` | 3k |
 | Pantallas de presupuestos | `app/presupuestos.js` | 9k |

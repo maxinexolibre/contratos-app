@@ -556,12 +556,20 @@
 
   function renderPropForm(id) {
     const p = id ? propuestas().find((x) => x.id === id) : null;
-    const d = p || E.ENTIDADES.propuestas.normalizar({ fechas: { creado: E.hoy() } });
+    // Un ticket puede derivar directo en una propuesta (#propform/new/<ticket>),
+    // igual que en un presupuesto: el pedido del cliente es el punto de partida
+    // de las dos, y sin el vínculo no se sabía de qué pedido salió el acuerdo.
+    const tkId = !p ? location.hash.split("/")[2] : null;
+    const tk = tkId ? (global.state.tickets || []).find((t) => t.id === tkId) : null;
+    const d = p || E.ENTIDADES.propuestas.normalizar({ fechas: { creado: E.hoy() },
+      ticketId: tk?.id || null, pais: tk?.pais || undefined });
+    const nombreIni = tk?.cliente?.nombreComercial || (nombreCliente(d.clienteId) === "—" ? "" : nombreCliente(d.clienteId));
     const bloqueado = p && ["Aceptada", "Rechazada"].includes(p.estado);
 
     document.getElementById("view-propform").innerHTML = `
       <a href="#propuestas" class="muted">← Propuestas</a>
       <h1 style="margin-top:8px">${p ? "Editar" : "Nueva"} <span class="hl">propuesta</span></h1>
+      ${tk ? `<p class="muted">Desde el ticket <a href="#tkdetalle/${esc(tk.id)}">${esc(tk.numero)}</a></p>` : ""}
 
       ${bloqueado ? `<div class="card interno" style="margin-top:14px">
         Esta propuesta ya está <b>${esc(p.estado)}</b>. Las resueltas no se editan:
@@ -571,7 +579,7 @@
       ${p && p.version > 1 ? `<div class="card interno" style="margin-top:14px">
         Estás editando la <b>versión ${p.version}</b>. La versión ${p.version - 1} quedó guardada tal como salió${(p.versiones || []).slice(-1)[0]?.motivo ? `; el cliente pidió: <i>${esc(p.versiones.slice(-1)[0].motivo)}</i>` : ""}.
       </div>` : ""}
-      <div class="card" id="pfCard" data-tipo="${esc(d.tipo || "mantenimiento")}" style="margin-top:16px">
+      <div class="card" id="pfCard" data-tipo="${esc(d.tipo || "mantenimiento")}" data-ticket="${esc(d.ticketId || "")}" style="margin-top:16px">
         <div class="form-grid">
           <div class="field"><label for="pfTipo">Qué se propone</label>
             <select id="pfTipo" onchange="document.getElementById('pfCard').dataset.tipo = this.value">
@@ -582,7 +590,7 @@
         </div>
         <div class="form-grid">
           <div class="field"><label for="pfCliente">Cliente</label>
-            <input id="pfCliente" list="listaClientes" value="${esc(nombreCliente(d.clienteId) === "—" ? "" : nombreCliente(d.clienteId))}"
+            <input id="pfCliente" list="listaClientes" value="${esc(nombreIni)}"
               placeholder="Nombre comercial" />
             <datalist id="listaClientes">
               ${clientes().map((c) => `<option value="${esc(c.nombreComercial)}"></option>`).join("")}
@@ -826,6 +834,7 @@
       id: id || undefined,
       numero: anterior?.numero || proximoNumero(),
       clienteId: cli.id,
+      ticketId: anterior?.ticketId || document.getElementById("pfCard").dataset.ticket || null,
       pais: val("pfPais"),
       tipo,
       economico: {
