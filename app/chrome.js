@@ -62,41 +62,43 @@ function refreshWho() {
 // ============================================================
 //  Router / navegación
 // ============================================================
-// Cada instancia del circuito comercial tiene su área, en el orden en que se
-// trabaja: propuesta → presupuesto → contrato. Antes las propuestas colgaban de
-// Contratos y Clientes/Facturación de Presupuestos, aunque sirven a las tres:
-// había que adivinar dónde estaba cada cosa. Lo transversal va a Administración.
+// Las áreas del trabajo comercial, en el orden del circuito: el pedido del
+// cliente (ticket) deriva en una propuesta o en un presupuesto, y de ahí en
+// un contrato o una venta. Cada área abre con su tablero; Inicio junta lo más
+// relevante de todas. Antes las propuestas colgaban de Contratos y los tickets
+// de Presupuestos: había que adivinar dónde estaba cada cosa.
+// Clientes, Facturación y Reportes sirven a todas: van en Inicio. La
+// administración de la empresa es otro sistema, que se conecta con este.
 const SUBNAV = {
-  propuestas: [["pipeline", "Pipeline"], ["propuestas", "Propuestas"]],
-  presupuestos: [["ptablero", "Tablero"], ["tickets", "Tickets"], ["presupuestos", "Presupuestos"]],
+  inicio: [["inicio", "Resumen"], ["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"]],
+  tickets: [["tktablero", "Tablero"], ["tickets", "Tickets"]],
+  propuestas: [["proptablero", "Tablero"], ["pipeline", "Pipeline"], ["propuestas", "Propuestas"]],
+  presupuestos: [["ptablero", "Tablero"], ["presupuestos", "Presupuestos"]],
   contratos: [["dashboard", "Tablero"], ["listado", "Contratos"], ["agenda", "Vencimientos"]],
-  admin: [["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"], ["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
-  marketing: [["semana", "Esta semana"], ["mktablero", "Tablero"], ["campanas", "Campañas"], ["leads", "Leads"], ["canales", "Canales"]],
-  catalogo: [["catalogo", "Catálogo"], ["catrapida", "Carga rápida"], ["catauditoria", "Auditoría"], ["catpublicar", "Publicar en la web"]],
+  equipo: [["eqtablero", "Tablero"], ["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
+  marketing: [["mktablero", "Tablero"], ["semana", "Esta semana"], ["campanas", "Campañas"], ["leads", "Leads"], ["canales", "Canales"]],
+  catalogo: [["cattablero", "Tablero"], ["catalogo", "Inventario"], ["catrapida", "Carga rápida"], ["catauditoria", "Auditoría"], ["catpublicar", "Publicar en la web"]],
 };
 // A qué área pertenece cada vista/ruta. Las rutas no cambian: los enlaces
 // guardados y los que arman las otras pantallas siguen andando.
 const VIEW_WS = {
-  pipeline: "propuestas", propuestas: "propuestas", propdetalle: "propuestas", propform: "propuestas",
+  inicio: "inicio", clientes: "inicio", cliform: "inicio", facturacion: "inicio", cambio: "inicio", reportes: "inicio", direccion: "inicio",
+  tktablero: "tickets", tickets: "tickets", tkdetalle: "tickets", tkform: "tickets",
+  proptablero: "propuestas", pipeline: "propuestas", propuestas: "propuestas", propdetalle: "propuestas", propform: "propuestas",
   ptablero: "presupuestos", presupuestos: "presupuestos", presudetalle: "presupuestos", presuform: "presupuestos", presuimportar: "presupuestos",
-  tickets: "presupuestos", tkdetalle: "presupuestos", tkform: "presupuestos",
   dashboard: "contratos", listado: "contratos", agenda: "contratos", detalle: "contratos", form: "contratos",
-  clientes: "admin", cliform: "admin", facturacion: "admin", cambio: "admin", reportes: "admin", direccion: "admin",
-  vendedores: "admin", vnddetalle: "admin", vndform: "admin", comisiones: "admin", comhistorico: "admin",
+  eqtablero: "equipo", vendedores: "equipo", vnddetalle: "equipo", vndform: "equipo", comisiones: "equipo", comhistorico: "equipo",
   mktablero: "marketing", campanas: "marketing", campdetalle: "marketing", campform: "marketing",
   leads: "marketing", leadform: "marketing", canales: "marketing",
   semana: "marketing", importar: "marketing",
-  catalogo: "catalogo", catform: "catalogo", catauditoria: "catalogo", catpublicar: "catalogo", catrapida: "catalogo",
+  cattablero: "catalogo", catalogo: "catalogo", catform: "catalogo", catauditoria: "catalogo", catpublicar: "catalogo", catrapida: "catalogo",
 };
-const WS_HOME = { propuestas: "pipeline", presupuestos: "ptablero", contratos: "dashboard", admin: "clientes", marketing: "semana", catalogo: "catalogo" };
-// Última pantalla de listado abierta en cada área: volver a un área te deja
-// donde estabas (p. ej. en Facturación) en vez de mandarte al tablero cada vez.
-// Solo se recuerdan las del sub-menú; un detalle o un formulario no.
+const WS_HOME = Object.fromEntries(Object.entries(SUBNAV).map(([ws, vs]) => [ws, vs[0][0]]));
 const WS_ULTIMA = {};
 const SUBNAV_VISTAS = new Set(Object.values(SUBNAV).flat().map(([v]) => v));
 
 function router() {
-  const view = (location.hash.replace("#", "") || "dashboard").split("/");
+  const view = (location.hash.replace("#", "") || "inicio").split("/");
   const name = view[0];
   state.ws = VIEW_WS[name] || state.ws;
   if (SUBNAV_VISTAS.has(name) && VIEW_WS[name]) WS_ULTIMA[VIEW_WS[name]] = name;
@@ -139,7 +141,7 @@ function renderSubnav(name) {
   const nav = document.getElementById("nav");
   // Las comisiones colgadas se ven en el menú: si hay que entrar a buscarlas,
   // nadie las encuentra.
-  const alertasCom = state.ws === "admin" && window.cantidadAlertasComision ? window.cantidadAlertasComision() : 0;
+  const alertasCom = state.ws === "equipo" && window.cantidadAlertasComision ? window.cantidadAlertasComision() : 0;
   const etiqueta = (v, l) => (v === "comisiones" && alertasCom
     ? `${l} <span class="badge vencida" title="Comisiones para revisar">${alertasCom}</span>` : l);
   nav.innerHTML = (SUBNAV[state.ws] || []).map(([v, l]) =>
@@ -197,9 +199,9 @@ function nuevoDesdeContexto() {
   if (state.ws === "catalogo") return go("catrapida");
   // Antes, fuera de Presupuestos todo caía en "nuevo contrato", incluso
   // parado en el pipeline de propuestas o en Marketing.
-  const NUEVO = { propuestas: "propform", presupuestos: "presuform/new", contratos: "form/new",
-    admin: "cliform/new", marketing: "leadform" };
-  return go(NUEVO[state.ws] || "form/new");
+  const NUEVO = { tickets: "tkform/new", propuestas: "propform", presupuestos: "presuform/new",
+    contratos: "form/new", marketing: "leadform", equipo: "vndform" };
+  return go(NUEVO[state.ws] || "tkform/new");
 }
 
 function bindChrome() {

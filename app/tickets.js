@@ -38,7 +38,7 @@ function renderTickets() {
       <span class="muted" style="font-size:13px">${abiertos} abierto${abiertos === 1 ? "" : "s"} · ${rows.length} de ${state.tickets.length}</span>
     </div>
     <div class="overflow"><table class="data">
-      <thead><tr><th>N°</th><th>Fecha</th><th>País</th><th>Cliente</th><th>Pedido</th><th>Estado</th><th>Presup.</th></tr></thead>
+      <thead><tr><th>N°</th><th>Fecha</th><th>País</th><th>Cliente</th><th>Pedido</th><th>Estado</th><th title="Presupuestos y propuestas">Derivó en</th></tr></thead>
       <tbody>${pag.filas.map(ticketRow).join("") || `<tr><td colspan="7" class="empty">${
         NEXO_TABLA.hayFiltro(state.filtroTk) ? "Ningún ticket coincide con el filtro." : "Sin tickets todavía."}</td></tr>`}</tbody>
     </table></div>
@@ -72,8 +72,13 @@ function exportarTicketsCSV() {
   toast(`CSV: ${n} tickets · ${NEXO_TABLA.describirFiltro(state.filtroTk)}`);
 }
 
+// Un ticket deriva en presupuestos o en propuestas: las dos cuentan como
+// respuesta al pedido del cliente.
+function propuestasDeTicket(t) {
+  return (state.propuestas || []).filter((p) => p.ticketId === t.id);
+}
 function ticketRow(t) {
-  const np = presupuestosDeTicket(t).length;
+  const np = presupuestosDeTicket(t).length + propuestasDeTicket(t).length;
   return `<tr onclick="location.hash='tkdetalle/${t.id}'">
     <td><b>${esc(t.numero)}</b></td>
     <td>${fmt(t.fecha)}</td>
@@ -88,6 +93,7 @@ function renderTicketDetalle(id) {
   const el = document.getElementById("view-tkdetalle");
   if (!t) { el.innerHTML = `<p class="empty">No encontrado. <a href="#tickets">Volver</a></p>`; return; }
   const presus = presupuestosDeTicket(t);
+  const props = propuestasDeTicket(t);
   const ro = state.soloLectura;
   el.innerHTML = `
     <div class="page-head">
@@ -99,6 +105,7 @@ function renderTicketDetalle(id) {
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${ro ? "" : `<button class="btn sm" onclick="location.hash='tkform/${t.id}'">✎ Editar</button>`}
         ${ro ? "" : `<button class="btn primary sm" onclick="location.hash='presuform/new/${t.id}'">+ Presupuesto</button>`}
+        ${ro ? "" : `<button class="btn primary sm" onclick="location.hash='propform/new/${t.id}'">+ Propuesta</button>`}
         ${ro ? "" : estadoTicketBtns(t)}
       </div>
     </div>
@@ -112,6 +119,14 @@ function renderTicketDetalle(id) {
               <td><span class="badge ${p.estado}">${PRE_ESTADO_LABEL[p.estado]}</span></td>
               <td>${money(v.unaVez || v.mensual, v.moneda)}${v.mensual ? "/mes" : ""}</td></tr>`; }).join("")}</tbody></table></div>`
             : `<p class="muted" style="font-size:13px">Todavía sin presupuestos. ${ro ? "" : `<a href="#presuform/new/${t.id}">Crear uno</a>.`}</p>`}
+        </div>
+        <div class="card"><h3>Propuestas vinculadas</h3>
+          ${props.length ? `<div class="overflow"><table class="data"><thead><tr><th>N°</th><th>Tipo</th><th>Estado</th><th>Importe</th></tr></thead>
+            <tbody>${props.map((p) => `<tr onclick="location.hash='propdetalle/${esc(p.id)}'">
+              <td><b>${esc(p.numero)}</b></td><td>${esc({ venta: "Venta de equipo", monitoreo: "SaaS Monitoreo" }[p.tipo] || "Mantenimiento")}</td>
+              <td><span class="badge">${esc(p.estado)}</span></td>
+              <td>${p.tipo === "venta" ? money(p.economico?.precio || 0, p.economico?.moneda) : `${money(p.economico?.canonMensual || 0, p.economico?.moneda)}/mes`}</td></tr>`).join("")}</tbody></table></div>`
+            : `<p class="muted" style="font-size:13px">Sin propuestas. ${ro ? "" : `<a href="#propform/new/${t.id}">Armar una</a> si el pedido es un acuerdo de mantenimiento, el SaaS o una venta con plan de pago.`}</p>`}
         </div>
       </div>
       <div>
