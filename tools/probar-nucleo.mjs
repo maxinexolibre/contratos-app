@@ -1400,6 +1400,46 @@ prueba("clientes: grupos, parecidos y fusión (datos ficticios)", () => {
   cierto(fallo, "no se fusiona un cliente consigo mismo");
 });
 
+prueba("clientes: autocompletar junta padrón y documentos (datos ficticios)", () => {
+  const CL = contexto.NEXO_CLIENTES;
+  const padron = [E.ENTIDADES.clientes.normalizar({ id: "cli_a", nombreComercial: "Sanatorio Inventado",
+    razonSocial: "Inventado S.A.", cuit: "30-00000000-0", alias: ["Inventado"], pais: "UY", contacto: "Contacto padrón" })];
+  const estado = {
+    clientes: padron,
+    tickets: [{ id: "t1", fecha: "2026-01-10", pais: "AR", cliente: { nombreComercial: "Inventado", contacto: "Viejo", localidad: "Ciudad Vieja" } }],
+    presupuestos: [
+      { id: "p1", fecha: "2026-05-02", pais: "AR", cliente: { nombreComercial: "Sanatorio Inventado", contacto: "Otro",
+        localidad: "Ciudad Ejemplo", provincia: "Buenos Aires",
+        razonesSociales: [{ razonSocial: "Inventado S.A.", cuit: "30-00000000-0", domicilio: "Calle Ejemplo 100", principal: true }] } },
+      { id: "p2", fecha: "2026-03-01", cliente: { nombreComercial: "Diagnóstico Ficticio", contacto: "Contacto F",
+        razonesSociales: [{ razonSocial: "", cuit: "", domicilio: "" }] } },
+    ],
+    data: [{ id: "c1", fechas: { creado: "2025-02-01" }, cliente: { nombreComercial: "Diagnóstico Ficticio", localidad: "Pueblo Demo",
+      razonesSociales: [{ razonSocial: "Ficticio S.R.L.", cuit: "30-11111111-1" }] } }],
+  };
+  const fichas = CL.fichasAutocompletar(estado);
+  igual(fichas.map((f) => f.nombre).sort(), ["Diagnóstico Ficticio", "Sanatorio Inventado"], "un documento con un alias cae en el cliente del padrón");
+  const a = fichas.find((f) => f.id === "cli_a");
+  igual(a.bloque.contacto, "Contacto padrón", "el padrón manda");
+  igual(a.bloque.localidad, "Ciudad Ejemplo", "el último documento completa lo que falta");
+  igual(a.bloque.razonesSociales[0].domicilio, "Calle Ejemplo 100", "las razones con domicilio salen de los documentos");
+  igual(a.pais, "UY");
+  const f = fichas.find((x) => x.nombre === "Diagnóstico Ficticio");
+  igual(f.id, null, "el que solo está en documentos también se ofrece");
+  igual(f.bloque.razonesSociales, [{ razonSocial: "Ficticio S.R.L.", cuit: "30-11111111-1", principal: true }],
+    "un renglón vacío más nuevo no borra las razones cargadas");
+  igual([f.bloque.contacto, f.bloque.localidad], ["Contacto F", "Pueblo Demo"]);
+
+  const nombres = (q) => CL.buscarClientes(fichas, q).map((r) => r.ficha.nombre);
+  igual(nombres("sanat"), ["Sanatorio Inventado"], "por el principio");
+  igual(nombres("INVENT"), ["Sanatorio Inventado"], "por una palabra, sin mayúsculas");
+  igual(nombres("diagnostico fic"), ["Diagnóstico Ficticio"], "sin tildes y con varias palabras");
+  igual(nombres("1111"), ["Diagnóstico Ficticio"], "por CUIT");
+  igual(CL.buscarClientes(fichas, "ficticio s.r")[0].coincide, "Ficticio S.R.L.", "dice por qué razón social apareció");
+  igual(nombres(""), [], "sin texto no sugiere");
+  igual(nombres("zzz"), []);
+});
+
 prueba("ticket: ida y vuelta estable", () => {
   const clientes = AD.clientesDesde({ tickets: [ticketViejo()] });
   const idx = AD.indiceClientes(clientes);

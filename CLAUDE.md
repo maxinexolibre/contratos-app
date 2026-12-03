@@ -27,6 +27,7 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Catálogo de partes/equipos: parts.json, importación, auditoría | `nucleo/catalogo.js` | 4k |
 | Importación de la planilla de presupuestos (Excel) | `nucleo/planilla.js` | 3k |
 | Padrón de clientes: grupos y sedes, parecidos, fusión | `nucleo/clientes.js` · `vistas/clientes.js` | 2k · 4k |
+| Autocompletar el cliente en cualquier formulario y precargar sus datos | `vistas/autocliente.js` (+ `fichasAutocompletar`/`buscarClientes` en `nucleo/clientes.js`) | 2k |
 | Estado global, constantes, fechas, migraciones | `app/base.js` | 4k |
 | API de GitHub, stores, persistencia, demo | `app/datos.js` | 4k |
 | Arranque, router, áreas del menú y sub-menús, tema | `app/chrome.js` | 2k |

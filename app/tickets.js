@@ -330,6 +330,13 @@ function renderTicketForm(id) {
       </div>
     </form>`;
   document.getElementById("tkform").onsubmit = (e) => { e.preventDefault(); guardarTicket(isNew, id); };
+  // El ticket no muestra razones sociales ni localidad, pero las guarda: el
+  // presupuesto que nace del ticket copia su cliente, y así sale ya completo.
+  document.querySelector('#tkform [data-path="cliente.nombreComercial"]').addEventListener("cliente-elegido", (e) => {
+    const b = structuredClone(e.detail.bloque);
+    Object.assign(t.cliente, { razonesSociales: b.razonesSociales, localidad: b.localidad, provincia: b.provincia });
+    t.cliente._autocompletado = e.detail.nombre;
+  });
 }
 /**
  * Quién trajo el lead. De esto depende que un comercial externo cobre: lo
@@ -357,6 +364,11 @@ async function guardarTicket(isNew, id) {
   }
   if (!t.cliente.nombreComercial) { toast("Falta el nombre del cliente", true, true); return; }
   if (!t.cliente.razonesSociales) t.cliente.razonesSociales = [];
+  // Si después de elegir se cambió el nombre a mano, lo precargado era de otro cliente.
+  if (t.cliente._autocompletado && t.cliente._autocompletado !== t.cliente.nombreComercial) {
+    Object.assign(t.cliente, { razonesSociales: [], localidad: "", provincia: "" });
+  }
+  delete t.cliente._autocompletado;
   if (!isNew && prev !== t.estado) t.historial.push({ estado: t.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   if (isNew) state.tickets.push(t);
   else { const i = state.tickets.findIndex((x) => x.id === id); state.tickets[i] = t; }
