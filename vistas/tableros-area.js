@@ -62,10 +62,11 @@
     const tks = conPais(st().tickets);
     const abierto = (t) => TK_ESTADOS.find((e) => e.id === t.estado)?.grupo === "abierto";
     const props = st().propuestas || [];
-    // La respuesta al pedido es el primer presupuesto o propuesta, lo que salga antes.
+    // La respuesta al pedido es el primer documento (presupuesto, propuesta o contrato).
     const respuestas = (t) => [
       ...presupuestosDeTicket(t).map((p) => p.fecha),
       ...props.filter((p) => p.ticketId === t.id).map((p) => p.fechas?.creado),
+      ...(st().data || []).filter((c) => c.ticketId === t.id).map((c) => c.fechas?.creado || c.vigencia?.inicio),
     ].filter(Boolean).sort();
     const abiertos = tks.filter(abierto);
     const sinRespuesta = abiertos.filter((t) => !respuestas(t).length);
@@ -161,7 +162,7 @@
 
     // Lo que hay que hacer: de cada área, lo que se pierde si nadie lo mira.
     const pendientes = [
-      [tk.sinRespuesta.length, "tickets sin presupuesto ni propuesta", "tickets"],
+      [tk.sinRespuesta.length, "tickets sin ningún documento", "tickets"],
       [pr.sinRespuesta.length, "propuestas enviadas sin respuesta pasada su validez", "propuestas"],
       [pr.sinFormalizar.length, "propuestas aceptadas sin contrato o presupuesto", "pipeline"],
       [pe.vencidos.length, "presupuestos con la validez vencida", "presupuestos"],
@@ -238,7 +239,7 @@
       ${barraPais()}
       <div class="grid-kpi">
         ${kpi("Abiertos", d.abiertos.length, `${d.tks.length} en total`)}
-        ${kpi("Sin respuesta", d.sinRespuesta.length, "sin presupuesto ni propuesta", d.sinRespuesta.length ? "warn" : "")}
+        ${kpi("Sin respuesta", d.sinRespuesta.length, "sin ningún documento", d.sinRespuesta.length ? "warn" : "")}
         ${kpi("Antigüedad", d.edadProm == null ? "—" : `${d.edadProm} d`, "promedio de los abiertos")}
         ${kpi("Primera respuesta", d.tRespProm == null ? "—" : `${d.tRespProm} d`, "del pedido al primer documento")}
         ${kpi("Ganados", d.winPct == null ? "—" : `${d.winPct}%`, `${d.ganados}✓ / ${d.perdidos}✕`)}

@@ -579,7 +579,7 @@
       ${p && p.version > 1 ? `<div class="card interno" style="margin-top:14px">
         Estás editando la <b>versión ${p.version}</b>. La versión ${p.version - 1} quedó guardada tal como salió${(p.versiones || []).slice(-1)[0]?.motivo ? `; el cliente pidió: <i>${esc(p.versiones.slice(-1)[0].motivo)}</i>` : ""}.
       </div>` : ""}
-      <div class="card" id="pfCard" data-tipo="${esc(d.tipo || "mantenimiento")}" data-ticket="${esc(d.ticketId || "")}" style="margin-top:16px">
+      <div class="card" id="pfCard" data-tipo="${esc(d.tipo || "mantenimiento")}" style="margin-top:16px">
         <div class="form-grid">
           <div class="field"><label for="pfTipo">Qué se propone</label>
             <select id="pfTipo" onchange="document.getElementById('pfCard').dataset.tipo = this.value">
@@ -598,6 +598,9 @@
           <div class="field"><label for="pfPais">País</label>
             <select id="pfPais">${E.PAIS.map((x) =>
               `<option value="${x}"${d.pais === x ? " selected" : ""}>${esc(E.PAIS_NOMBRE[x])}</option>`).join("")}</select></div>
+          <div class="field"><label for="pfTicket">Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
+            <select id="pfTicket">${global.opcionesTicket(nombreIni, d.ticketId, p ? "— sin ticket —" : "— Crear un ticket nuevo al guardar —")}</select>
+            <span class="hint" id="pfTicketAviso"></span></div>
         </div>
         <div class="form-grid">
           <div class="field solo-mant"><label for="pfCanon">Canon mensual propuesto (total)</label>
@@ -674,6 +677,8 @@
     const sp = document.getElementById("pfPlan");
     if (sp) sp.onchange = () => sp.value && alcanceDesdePlan();
     if (global.sumarCanonEquipos) global.sumarCanonEquipos(document.getElementById("pfEquipos"));
+    global.conectarSelectorTicket("pfTicket", document.getElementById("pfCliente"), "pfTicketAviso",
+      p ? "— sin ticket —" : "— Crear un ticket nuevo al guardar —");
     calcularPlanForm();
   }
 
@@ -773,6 +778,23 @@
 
     const anterior = id ? propuestas().find((x) => x.id === id) : null;
 
+    // Ticket: el elegido, o en un alta uno nuevo, así todo pedido queda en
+    // Tickets. Al editar no se crea: sería inventarle un pedido de hoy.
+    let ticketId = val("pfTicket") || null;
+    if (!ticketId && !id) {
+      try {
+        const tipoTk = { venta: "equipo", monitoreo: "saas" }[val("pfTipo")] || "servicio";
+        const nuevo = await global.crearTicketPara({
+          cliente: { nombreComercial: cli.nombreComercial || nombre, contacto: cli.contacto || "",
+            razonesSociales: cli.cuit || cli.razonSocial
+              ? [{ razonSocial: cli.razonSocial || cli.nombreComercial || "", cuit: cli.cuit || "", domicilio: "", principal: true }] : [] },
+          pais: val("pfPais"), tipoPedido: tipoTk,
+          descripcion: { venta: "Venta de equipo con plan de pago", monitoreo: "SaaS de Gestión y Monitoreo Cryo" }[val("pfTipo")]
+            || "Programa de mantenimiento" });
+        ticketId = nuevo.id;
+      } catch (e) { global.toast("No se pudo crear el ticket: " + e.message, true, true); return; }
+    }
+
     // Plan y cobertura. La cobertura se deriva del plan sólo cuando el plan
     // cambia (o no había): si se rehiciera en cada guardado, pisaría los
     // ajustes que se hayan hecho a mano sobre una propuesta ya armada.
@@ -834,7 +856,7 @@
       id: id || undefined,
       numero: anterior?.numero || proximoNumero(),
       clienteId: cli.id,
-      ticketId: anterior?.ticketId || document.getElementById("pfCard").dataset.ticket || null,
+      ticketId,
       pais: val("pfPais"),
       tipo,
       economico: {
@@ -858,6 +880,8 @@
     };
     const regId = reg.id || (reg.id = E.ENTIDADES.propuestas.normalizar(reg).id);
     if (await guardar(reg, `${id ? "Edita" : "Alta"} propuesta ${reg.numero}`)) {
+      const tk = ticketId ? (global.state.tickets || []).find((t) => t.id === ticketId) : null;
+      try { await global.marcarTicketRespondido(tk, `Ticket ${tk?.numero}: propuesta ${reg.numero}`); } catch (e) { /* el ticket queda abierto; no frena la propuesta */ }
       // Antes volvía al listado y el documento no aparecía por ningún lado.
       // Se va al detalle, que es donde está el seguimiento, y a una propuesta
       // recién creada se le abre el documento, como hacía el alta vieja.
