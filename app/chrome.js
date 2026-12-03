@@ -62,34 +62,44 @@ function refreshWho() {
 // ============================================================
 //  Router / navegación
 // ============================================================
-// La app se divide en dos áreas de trabajo, cada una con su tablero y secciones.
+// Cada instancia del circuito comercial tiene su área, en el orden en que se
+// trabaja: propuesta → presupuesto → contrato. Antes las propuestas colgaban de
+// Contratos y Clientes/Facturación de Presupuestos, aunque sirven a las tres:
+// había que adivinar dónde estaba cada cosa. Lo transversal va a Administración.
 const SUBNAV = {
-  contratos: [["dashboard", "Tablero"], ["pipeline", "Pipeline"], ["propuestas", "Propuestas"],
-    ["listado", "Contratos"], ["agenda", "Vencimientos"]],
-  presupuestos: [["ptablero", "Tablero"], ["presupuestos", "Presupuestos"], ["tickets", "Tickets"], ["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"]],
+  propuestas: [["pipeline", "Pipeline"], ["propuestas", "Propuestas"]],
+  presupuestos: [["ptablero", "Tablero"], ["tickets", "Tickets"], ["presupuestos", "Presupuestos"]],
+  contratos: [["dashboard", "Tablero"], ["listado", "Contratos"], ["agenda", "Vencimientos"]],
+  admin: [["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"], ["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
   marketing: [["semana", "Esta semana"], ["mktablero", "Tablero"], ["campanas", "Campañas"], ["leads", "Leads"], ["canales", "Canales"]],
-  equipo: [["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
   catalogo: [["catalogo", "Catálogo"], ["catrapida", "Carga rápida"], ["catauditoria", "Auditoría"], ["catpublicar", "Publicar en la web"]],
 };
-// A qué área pertenece cada vista/ruta.
+// A qué área pertenece cada vista/ruta. Las rutas no cambian: los enlaces
+// guardados y los que arman las otras pantallas siguen andando.
 const VIEW_WS = {
-  dashboard: "contratos", listado: "contratos", agenda: "contratos", detalle: "contratos", form: "contratos", pipeline: "contratos",
-  propuestas: "contratos", propdetalle: "contratos", propform: "contratos",
+  pipeline: "propuestas", propuestas: "propuestas", propdetalle: "propuestas", propform: "propuestas",
   ptablero: "presupuestos", presupuestos: "presupuestos", presudetalle: "presupuestos", presuform: "presupuestos", presuimportar: "presupuestos",
-  tickets: "presupuestos", tkdetalle: "presupuestos", tkform: "presupuestos", reportes: "presupuestos", direccion: "presupuestos",
-  facturacion: "presupuestos", cambio: "presupuestos", clientes: "presupuestos", cliform: "presupuestos",
+  tickets: "presupuestos", tkdetalle: "presupuestos", tkform: "presupuestos",
+  dashboard: "contratos", listado: "contratos", agenda: "contratos", detalle: "contratos", form: "contratos",
+  clientes: "admin", cliform: "admin", facturacion: "admin", cambio: "admin", reportes: "admin", direccion: "admin",
+  vendedores: "admin", vnddetalle: "admin", vndform: "admin", comisiones: "admin", comhistorico: "admin",
   mktablero: "marketing", campanas: "marketing", campdetalle: "marketing", campform: "marketing",
   leads: "marketing", leadform: "marketing", canales: "marketing",
   semana: "marketing", importar: "marketing",
-  vendedores: "equipo", vnddetalle: "equipo", vndform: "equipo", comisiones: "equipo", comhistorico: "equipo",
   catalogo: "catalogo", catform: "catalogo", catauditoria: "catalogo", catpublicar: "catalogo", catrapida: "catalogo",
 };
-const WS_HOME = { contratos: "dashboard", presupuestos: "ptablero", marketing: "semana", equipo: "vendedores", catalogo: "catalogo" };
+const WS_HOME = { propuestas: "pipeline", presupuestos: "ptablero", contratos: "dashboard", admin: "clientes", marketing: "semana", catalogo: "catalogo" };
+// Última pantalla de listado abierta en cada área: volver a un área te deja
+// donde estabas (p. ej. en Facturación) en vez de mandarte al tablero cada vez.
+// Solo se recuerdan las del sub-menú; un detalle o un formulario no.
+const WS_ULTIMA = {};
+const SUBNAV_VISTAS = new Set(Object.values(SUBNAV).flat().map(([v]) => v));
 
 function router() {
   const view = (location.hash.replace("#", "") || "dashboard").split("/");
   const name = view[0];
   state.ws = VIEW_WS[name] || state.ws;
+  if (SUBNAV_VISTAS.has(name) && VIEW_WS[name]) WS_ULTIMA[VIEW_WS[name]] = name;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   // Las vistas nuevas (marketing, facturación) viven en módulos aparte y
   // crean su propia sección: así no hay que tocar index.html ni engordar más
@@ -129,7 +139,7 @@ function renderSubnav(name) {
   const nav = document.getElementById("nav");
   // Las comisiones colgadas se ven en el menú: si hay que entrar a buscarlas,
   // nadie las encuentra.
-  const alertasCom = state.ws === "equipo" && window.cantidadAlertasComision ? window.cantidadAlertasComision() : 0;
+  const alertasCom = state.ws === "admin" && window.cantidadAlertasComision ? window.cantidadAlertasComision() : 0;
   const etiqueta = (v, l) => (v === "comisiones" && alertasCom
     ? `${l} <span class="badge vencida" title="Comisiones para revisar">${alertasCom}</span>` : l);
   nav.innerHTML = (SUBNAV[state.ws] || []).map(([v, l]) =>
@@ -185,11 +195,15 @@ function refrescarBotonTema() {
 function nuevoDesdeContexto() {
   // En el catálogo, "+ Nuevo" abre la carga rápida: es la que sirve desde el celular.
   if (state.ws === "catalogo") return go("catrapida");
-  return go(state.ws === "presupuestos" ? "presuform/new" : "form/new");
+  // Antes, fuera de Presupuestos todo caía en "nuevo contrato", incluso
+  // parado en el pipeline de propuestas o en Marketing.
+  const NUEVO = { propuestas: "propform", presupuestos: "presuform/new", contratos: "form/new",
+    admin: "cliform/new", marketing: "leadform" };
+  return go(NUEVO[state.ws] || "form/new");
 }
 
 function bindChrome() {
-  document.querySelectorAll("#wsSwitch button").forEach((b) => (b.onclick = () => { state.ws = b.dataset.ws; go(WS_HOME[state.ws]); }));
+  document.querySelectorAll("#wsSwitch button").forEach((b) => (b.onclick = () => { state.ws = b.dataset.ws; go(WS_ULTIMA[state.ws] || WS_HOME[state.ws]); }));
   document.getElementById("btnNuevo").onclick = nuevoDesdeContexto;
   document.getElementById("btnTema").onclick = alternarTema;
   refrescarBotonTema();

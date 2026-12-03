@@ -396,7 +396,9 @@ table.data tr[onclick]:focus-visible { outline: 2px solid var(--orange); outline
   .nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 8px; }
   .nav button { white-space: nowrap; flex: 0 0 auto; }
   .who { display: none; }
-  .ws-switch button { padding: 7px 15px; }
+  /* Seis áreas no entran en un celular: la barra se desliza como el sub-menú. */
+  .ws-switch { max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .ws-switch button { padding: 7px 15px; white-space: nowrap; flex: 0 0 auto; }
   .wrap { padding: 18px 16px 70px; }
   .page-head h1 { font-size: 24px; }
   .fn-row { grid-template-columns: 82px 1fr auto; }

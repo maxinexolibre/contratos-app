@@ -62,8 +62,6 @@ function moneyMapa(mapa, factor = 1) {
 function renderDashboard() {
   const el = document.getElementById("view-dashboard");
   const vigentes = state.data.filter((c) => ACTIVOS.has(c.estado));
-  const pipeline = [...state.data.filter((c) => ["borrador", "enviada", "negociacion"].includes(c.estado)),
-    ...propuestasAbiertas()];
   const mrrMap = mrrPorMoneda(vigentes);
   // La dona es en dólares: mezclar pesos en el mismo gráfico daría porciones
   // sin sentido. Lo que está en otra moneda se aclara debajo.
@@ -100,7 +98,6 @@ function renderDashboard() {
     ${barraPais()}
     <div class="grid-kpi">
       ${kpi("Contratos vigentes", vigentes.length, "en servicio activo")}
-      ${kpi("En pipeline", pipeline.length, "propuestas abiertas")}
       ${kpi("Ingreso mensual (MRR)", moneyMapa(mrrMap), `${moneyMapa(mrrMap, 12)} anualizado`)}
       ${kpi("Por vencer", venc.length, "≤ 30 días", venc.length ? "warn" : "")}
       ${kpi("Ajustes sin registrar", pend.length, pend.length ? "revisar si se aplicaron" : "todo al día", pend.length ? "danger" : "")}
@@ -187,17 +184,42 @@ function propuestasSinContrato() {
   return (state.propuestas || []).filter((p) => p.estado === "Aceptada" && !p.esquemaAnterior
     && (p.tipo === "venta" ? !p.presupuestoId : !p.contratoId));
 }
+// El pipeline es de propuestas: un contrato firmado o vencido ya no está en
+// juego y se mira en el área de Contratos. Antes el tablero mezclaba las dos
+// instancias y no se sabía dónde buscar cada cosa.
+const CONTRATO_HECHO = new Set(["firme_vigente", "vencida"]);
 function renderPipeline() {
   const el = document.getElementById("view-pipeline");
   const props = propuestasAbiertas();
   const sinContrato = propuestasSinContrato();
+  // Los KPIs del pipeline viven acá y no en el tablero de contratos: desde que
+  // las propuestas tienen su área, mirarlas en Contratos obligaba a saltar.
+  const borradoresViejos = state.data.filter((c) => ["borrador", "enviada", "negociacion"].includes(c.estado));
+  const canonAbierto = {}, ventaAbierta = {};
+  props.forEach((p) => {
+    const mon = p.economico?.moneda || "USD";
+    if (p.tipo === "venta") ventaAbierta[mon] = (ventaAbierta[mon] || 0) + (Number(p.economico?.precio) || 0);
+    else canonAbierto[mon] = (canonAbierto[mon] || 0) + (Number(p.economico?.canonMensual) || 0);
+  });
+  // Los contratos cargados en borrador antes de que existieran las propuestas
+  // también son acuerdos por cerrar: cuentan igual.
+  borradoresViejos.forEach((c) => {
+    const mon = c.economico?.moneda || "USD";
+    canonAbierto[mon] = (canonAbierto[mon] || 0) + (Number(c.economico?.canonMensual) || 0);
+  });
   const col = (titulo, cards) => `<div class="kcol"><h4>${titulo} <span class="count">${cards.length}</span></h4>
         ${cards.join("") || '<p class="muted" style="font-size:13px">—</p>'}</div>`;
   el.innerHTML = `
     <div class="kicker">Flujo comercial</div>
     <div class="page-head"><h1>Pipeline de <span class="accent">propuestas</span></h1>
       ${state.soloLectura ? "" : `<a class="btn primary" href="#propform">+ Nueva propuesta</a>`}</div>
-    <div class="kanban">${KANBAN_COLS.map((estId) => {
+    <div class="grid-kpi">
+      ${kpi("Abiertas", props.length + borradoresViejos.length, "en borrador, enviadas o en negociación")}
+      ${kpi("Canon en juego", `${moneyMapa(canonAbierto)}/mes`, "mantenimiento y monitoreo")}
+      ${kpi("Ventas en juego", moneyMapa(ventaAbierta), "equipos con plan de pago")}
+      ${kpi("Aceptadas sin formalizar", sinContrato.length, sinContrato.length ? "falta contrato o presupuesto" : "todo formalizado", sinContrato.length ? "warn" : "")}
+    </div>
+    <div class="kanban">${KANBAN_COLS.filter((estId) => !CONTRATO_HECHO.has(estId)).map((estId) => {
       const cards = [
         ...props.filter((p) => PROP_COLUMNA[p.estado] === estId).map(kcardProp),
         ...state.data.filter((c) => c.estado === estId).map(kcard),
