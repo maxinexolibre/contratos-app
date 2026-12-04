@@ -590,13 +590,10 @@
         </div>
         <div class="form-grid">
           <div class="field"><label for="pfCliente">Cliente</label>
-            <input id="pfCliente" list="listaClientes" value="${esc(nombreIni)}"
-              placeholder="Nombre comercial" />
-            <datalist id="listaClientes">
-              ${clientes().map((c) => `<option value="${esc(c.nombreComercial)}"></option>`).join("")}
-            </datalist></div>
+            <input id="pfCliente" data-autocliente value="${esc(nombreIni)}"
+              placeholder="Escribí y elegí de la lista" /></div>
           <div class="field"><label for="pfPais">País</label>
-            <select id="pfPais">${E.PAIS.map((x) =>
+            <select id="pfPais" data-cliente-campo="pais">${E.PAIS.map((x) =>
               `<option value="${x}"${d.pais === x ? " selected" : ""}>${esc(E.PAIS_NOMBRE[x])}</option>`).join("")}</select></div>
           <div class="field"><label for="pfTicket">Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
             <select id="pfTicket">${global.opcionesTicket(nombreIni, d.ticketId, p ? "— sin ticket —" : "— Crear un ticket nuevo al guardar —")}</select>
@@ -769,9 +766,17 @@
     // El cliente se resuelve por nombre normalizado; si no existe, se crea.
     const clave = E.claveCliente(nombre);
     let cli = clientes().find((c) => E.claveCliente(c.nombreComercial) === clave);
+    // Si viene de documentos anteriores (todavía no está en el padrón), entra
+    // con lo que ya se sabía de él y no con el nombre solo.
+    const ficha = global.NEXO_CLIENTES.fichasAutocompletar({ tickets: global.state.tickets,
+      presupuestos: global.state.presupuestos, data: global.state.data })
+      .find((f) => E.claveCliente(f.nombre) === clave);
     if (!cli) {
+      const rs = ficha?.bloque.razonesSociales.find((r) => r.principal) || {};
       cli = E.ENTIDADES.clientes.normalizar({
-        nombreComercial: nombre, razonSocial: nombre, alias: [nombre] });
+        nombreComercial: nombre, razonSocial: rs.razonSocial || nombre, cuit: rs.cuit || "", alias: [nombre],
+        contacto: ficha?.bloque.contacto, localidad: ficha?.bloque.localidad, provincia: ficha?.bloque.provincia,
+        pais: ficha?.pais || val("pfPais") });
       global.state.clientes = [...clientes(), cli];
       await global.persist(`Alta cliente ${nombre}`, "clientes", cli);
     }

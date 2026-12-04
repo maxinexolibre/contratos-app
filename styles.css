@@ -625,3 +625,12 @@ input.solo-lectura { background: var(--surface-2); color: var(--mut); cursor: no
 #pfCard[data-tipo="venta"] #pfEquipos label:has([data-eq="ingreso"]),
 #pfCard[data-tipo="venta"] #pfEquipos label:has([data-eq="garantiaHasta"]) { display: none; }
 #pfCard[data-tipo="monitoreo"] #pfEquipos label:has([data-eq="canonMensual"]) { display: none; }
+
+/* Autocompletado del cliente (vistas/autocliente.js) */
+.autocliente { position: absolute; z-index: 40; margin: 0; padding: 4px; list-style: none; max-height: 300px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow); }
+.autocliente li { padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--ink); }
+.autocliente li:hover, .autocliente li[aria-selected="true"] { background: var(--orange-soft); }
+.autocliente small { font-size: 12px; color: var(--mut); }
+.autocliente .ac-alias { font-weight: 400; color: var(--mut); }
+.autocliente .ac-doc { font-style: italic; }
