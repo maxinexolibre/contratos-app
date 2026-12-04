@@ -162,6 +162,9 @@
       id: p.id,
       numero: p.numero,
       ticketId: p.ticketId,
+      // Sin esto el presupuesto perdía de qué propuesta de venta salió y la
+      // propuesta quedaba apuntando a un presupuesto que no la reconoce.
+      propuestaId: p.propuestaId,
       fecha: p.fecha,
       validezDias: p.economico?.validezDias,
       tipo: p.tipo,
@@ -294,6 +297,7 @@
       fecha: p.fecha,
       ticketId: p.ticketId,
       ticketNumero: ctx.ticketNumero || "",
+      propuestaId: p.propuestaId || null,
       cliente: bloqueCliente(p.clienteId, ctx.clientes),
       items: p.items.map((i) => ({
         detalle: i.detalle, sku: i.sku, cantidad: i.cantidad, unitario: i.unitario,

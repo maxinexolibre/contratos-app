@@ -10,7 +10,7 @@ const ctx={_els,console,structuredClone,TextEncoder,TextDecoder,btoa,atob,setTim
   location:{hash:""},alert(){},confirm:()=>true,prompt:()=>null,print(){}};
 ctx.window=ctx; ctx.globalThis=ctx; ctx.addEventListener=()=>{};
 vm.createContext(ctx);
-for(const f of ["config.js","brand.js","planes.js","contrato.js","app.js"]) vm.runInContext(fs.readFileSync(f,"utf8"),ctx,{filename:f});
+for(const f of ["config.js","brand.js","firma.js","planes.js","contrato.js","app.js"]) vm.runInContext(fs.readFileSync(f,"utf8"),ctx,{filename:f});
 vm.runInContext(fs.readFileSync("vendor/docx.iife.js","utf8"),ctx,{filename:"docx.iife.js"});
 vm.runInContext("window.docx = docx;",ctx);
 vm.runInContext(fs.readFileSync("docgen.js","utf8"),ctx,{filename:"docgen.js"});

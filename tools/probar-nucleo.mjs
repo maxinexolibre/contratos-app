@@ -1400,6 +1400,79 @@ prueba("clientes: grupos, parecidos y fusión (datos ficticios)", () => {
   cierto(fallo, "no se fusiona un cliente consigo mismo");
 });
 
+prueba("clientes: autocompletar junta padrón y documentos (datos ficticios)", () => {
+  const CL = contexto.NEXO_CLIENTES;
+  const padron = [E.ENTIDADES.clientes.normalizar({ id: "cli_a", nombreComercial: "Sanatorio Inventado",
+    razonSocial: "Inventado S.A.", cuit: "30-00000000-0", alias: ["Inventado"], pais: "UY", contacto: "Contacto padrón" })];
+  const estado = {
+    clientes: padron,
+    tickets: [{ id: "t1", fecha: "2026-01-10", pais: "AR", cliente: { nombreComercial: "Inventado", contacto: "Viejo", localidad: "Ciudad Vieja" } }],
+    presupuestos: [
+      { id: "p1", fecha: "2026-05-02", pais: "AR", cliente: { nombreComercial: "Sanatorio Inventado", contacto: "Otro",
+        localidad: "Ciudad Ejemplo", provincia: "Buenos Aires",
+        razonesSociales: [{ razonSocial: "Inventado S.A.", cuit: "30-00000000-0", domicilio: "Calle Ejemplo 100", principal: true }] } },
+      { id: "p2", fecha: "2026-03-01", cliente: { nombreComercial: "Diagnóstico Ficticio", contacto: "Contacto F",
+        razonesSociales: [{ razonSocial: "", cuit: "", domicilio: "" }] } },
+    ],
+    data: [{ id: "c1", fechas: { creado: "2025-02-01" }, cliente: { nombreComercial: "Diagnóstico Ficticio", localidad: "Pueblo Demo",
+      razonesSociales: [{ razonSocial: "Ficticio S.R.L.", cuit: "30-11111111-1" }] } }],
+  };
+  const fichas = CL.fichasAutocompletar(estado);
+  igual(fichas.map((f) => f.nombre).sort(), ["Diagnóstico Ficticio", "Sanatorio Inventado"], "un documento con un alias cae en el cliente del padrón");
+  const a = fichas.find((f) => f.id === "cli_a");
+  igual(a.bloque.contacto, "Contacto padrón", "el padrón manda");
+  igual(a.bloque.localidad, "Ciudad Ejemplo", "el último documento completa lo que falta");
+  igual(a.bloque.razonesSociales[0].domicilio, "Calle Ejemplo 100", "las razones con domicilio salen de los documentos");
+  igual(a.pais, "UY");
+  const f = fichas.find((x) => x.nombre === "Diagnóstico Ficticio");
+  igual(f.id, null, "el que solo está en documentos también se ofrece");
+  igual(f.bloque.razonesSociales, [{ razonSocial: "Ficticio S.R.L.", cuit: "30-11111111-1", principal: true }],
+    "un renglón vacío más nuevo no borra las razones cargadas");
+  igual([f.bloque.contacto, f.bloque.localidad], ["Contacto F", "Pueblo Demo"]);
+
+  const nombres = (q) => CL.buscarClientes(fichas, q).map((r) => r.ficha.nombre);
+  igual(nombres("sanat"), ["Sanatorio Inventado"], "por el principio");
+  igual(nombres("INVENT"), ["Sanatorio Inventado"], "por una palabra, sin mayúsculas");
+  igual(nombres("diagnostico fic"), ["Diagnóstico Ficticio"], "sin tildes y con varias palabras");
+  igual(nombres("1111"), ["Diagnóstico Ficticio"], "por CUIT");
+  igual(CL.buscarClientes(fichas, "ficticio s.r")[0].coincide, "Ficticio S.R.L.", "dice por qué razón social apareció");
+  igual(nombres(""), [], "sin texto no sugiere");
+  igual(nombres("zzz"), []);
+});
+
+prueba("clientes: solo se borra uno sin nada colgado (datos ficticios)", () => {
+  const CL = contexto.NEXO_CLIENTES;
+  const cli = (id, nombreComercial, extra = {}) => E.ENTIDADES.clientes.normalizar({ id, nombreComercial, ...extra });
+  const suelto = cli("cli_s", "Consultorio Inventado");
+  const conAlias = cli("cli_x", "Diagnóstico Ficticio", { alias: ["Diagnostico Ficticio", "Ficticio SRL"] });
+  const conProp = cli("cli_p", "Clínica Supuesta");
+  const estado = {
+    presupuestos: [{ id: "p1", numero: "P2026-001", cliente: { nombreComercial: "ficticio srl" } }],
+    tickets: [], data: [],
+    propuestas: [{ id: "pr1", numero: "PR-1", clienteId: "cli_p" }],
+    marcasComision: [{ id: "m1", clienteId: "cli_p" }],
+  };
+
+  const libre = CL.planBorrado(suelto, estado);
+  cierto(libre.puede, "sin registros se puede");
+  igual(libre.total, 0);
+  igual(libre.quitar, "cli_s");
+
+  const porAlias = CL.planBorrado(conAlias, estado);
+  cierto(!porAlias.puede, "un presupuesto con un alias lo bloquea: al guardarse lo volvería a crear");
+  igual(porAlias.cuenta, { presupuestos: 1 });
+  igual(porAlias.ejemplos.presupuestos, ["P2026-001"]);
+
+  const porId = CL.planBorrado(conProp, estado);
+  cierto(!porId.puede, "una propuesta por id lo bloquea");
+  igual(porId.cuenta, { propuestas: 1, marcasComision: 1 });
+
+  cierto(CL.confirmaNombre(suelto, "  consultorio  inventado "), "mayúsculas y espacios no importan");
+  cierto(!CL.confirmaNombre(suelto, "Consultorio"), "medio nombre no alcanza");
+  cierto(!CL.confirmaNombre(suelto, ""), "vacío no confirma");
+  cierto(!CL.confirmaNombre(cli("cli_v", ""), ""), "un cliente sin nombre no se confirma con vacío");
+});
+
 prueba("ticket: ida y vuelta estable", () => {
   const clientes = AD.clientesDesde({ tickets: [ticketViejo()] });
   const idx = AD.indiceClientes(clientes);
@@ -2453,6 +2526,78 @@ function aplicarAjuste(c, fecha, nuevo, conFoto) {
   return { ...c, economico: r.economico, ajuste: { ...c.ajuste, historial: [...(c.ajuste?.historial || []), h] } };
 }
 
+prueba("propuesta SaaS · tipo, implementación y condiciones del precio", () => {
+  const N = E.ENTIDADES.propuestas.normalizar;
+  igual(N({}).tipo, "mantenimiento", "las propuestas de antes son de mantenimiento");
+  igual(N({ tipo: "otra" }).tipo, "mantenimiento");
+  const p = N({ tipo: "monitoreo", economico: { implementacion: 1000, condicionesPrecio: [" -10% ", "", null] } });
+  igual(p.tipo, "monitoreo");
+  igual(p.economico.implementacion, 1000);
+  igual(JSON.stringify(p.economico.condicionesPrecio), '["-10%"]');
+  igual(N({ economico: {} }).economico.implementacion, null, "sin cotizar no es gratis");
+  igual(N({ economico: { implementacion: 0 } }).economico.implementacion, 0, "0 es sin cargo");
+  igual(N(N({ economico: { implementacion: null } })).economico.implementacion, null, "null no se vuelve 0 en la segunda vuelta");
+});
+
+// ===========================================================================
+// PROPUESTA DE VENTA CON PLAN DE PAGO (importes inventados)
+// ===========================================================================
+
+const ventaEj = (eco = {}, extra = {}) => E.ENTIDADES.propuestas.normalizar({
+  id: "prop_v1", numero: "PR-2026-0900", clienteId: "cli_x", tipo: "venta",
+  economico: { precio: 200000, anticipo: 40000, tomaUsado: { descripcion: "Equipo usado de prueba", valor: 20000 },
+    financiacion: { cuotas: 12 }, garantiaMeses: 6, ...eco }, ...extra });
+
+prueba("venta · el saldo financiado sale del precio, la toma y el anticipo", () => {
+  const plan = E.planPagoVenta(ventaEj());
+  igual([plan.financiado, plan.cuotas, plan.importeCuota], [140000, 12, 11666.67]);
+  igual([plan.pct.toma, plan.pct.anticipo, plan.pct.financiado], [10, 20, 70]);
+  igual(plan.excede, 0);
+  igual(E.planPagoVenta(ventaEj({ precio: null })).pct.financiado, null, "sin precio no hay porcentaje: no es 0%");
+  igual(E.planPagoVenta(ventaEj({ anticipo: 200000 })).excede, 20000, "toma + anticipo por encima del precio");
+  igual(E.planPagoVenta(ventaEj({ anticipo: 180000 })).cuotas, 0, "sin saldo no hay cuotas");
+});
+
+prueba("venta · null no se vuelve 0 en la segunda vuelta", () => {
+  const N = E.ENTIDADES.propuestas.normalizar;
+  const sin = N(N({ tipo: "venta", economico: {} }));
+  igual([sin.tipo, sin.economico.precio, sin.economico.anticipo, sin.economico.tomaUsado, sin.economico.garantiaMeses],
+    ["venta", null, null, null, null]);
+  const ceros = N(N({ tipo: "venta", economico: { anticipo: 0, garantiaMeses: 0, tomaUsado: { descripcion: "x", valor: 0 } } }));
+  igual([ceros.economico.anticipo, ceros.economico.garantiaMeses, ceros.economico.tomaUsado.valor], [0, 0, 0]);
+  const v = N(N(ventaEj({ incluye: [" Instalación ", ""], financiacion: { cuotas: 12, inicio: " a 30 días " } })));
+  igual([v.economico.incluye, v.economico.financiacion], [["Instalación"], { cuotas: 12, inicio: "a 30 días" }]);
+});
+
+prueba("venta · reglas: precio para enviar, cuotas para el saldo, no pasarse del precio", () => {
+  const ctx = { rol: "admin", propuestas: [], contratos: [], clientes: [] };
+  const borrador = ventaEj({ precio: null });
+  cierto(R.validar("propuestas", "crear", borrador, null, ctx), "un borrador sin precio se puede guardar");
+  rechaza("NX-040", () => R.validar("propuestas", "editar", { ...borrador, estado: "Enviada" }, borrador, ctx));
+  const sinCuotas = ventaEj({ financiacion: { cuotas: 0 } });
+  rechaza("NX-040", () => R.validar("propuestas", "editar", { ...sinCuotas, estado: "Enviada" }, sinCuotas, ctx));
+  rechaza("NX-040", () => R.validar("propuestas", "crear", ventaEj({ anticipo: 500000 }), null, ctx));
+  const ok = ventaEj();
+  cierto(R.validar("propuestas", "editar", { ...ok, estado: "Enviada" }, ok, ctx), "venta sin canon se envía");
+  const conPre = { ...ok, estado: "Aceptada", presupuestoId: "pre_1" };
+  rechaza("NX-070", () => R.validar("propuestas", "editar", { ...conPre, presupuestoId: null }, conPre, ctx));
+});
+
+prueba("venta · el presupuesto que la formaliza viaja con su propuesta por el adaptador", () => {
+  const idx = AD.indiceClientes(AD.clientesDesde({ tickets: [ticketViejo()] }));
+  const nuevo = AD.presupuestoANuevo(presuViejo({ propuestaId: "prop_v1" }), { indiceClientes: idx });
+  igual(nuevo.propuestaId, "prop_v1");
+  igual(AD.presupuestoAViejo(nuevo, {}).propuestaId, "prop_v1");
+  igual(AD.presupuestoANuevo(presuViejo({}), { indiceClientes: idx }).propuestaId, null);
+});
+
+prueba("venta · la comisión se marca en el presupuesto, no en la propuesta", () => {
+  const v = ventaEj({}, { estado: "Enviada", fechas: { creado: "2026-11-30", enviado: "2026-11-30" } });
+  const m = { ...v, id: "prop_m", tipo: "mantenimiento", economico: { canonMensual: 1000 } };
+  const pend = CM.operacionesPendientesDeMarca({ propuestas: [v, m], presupuestos: [], marcasComision: [] });
+  igual(pend.map((x) => x.op.id), ["prop_m"]);
+});
+
 prueba("canon por equipo · el total es la suma; sin precios por equipo, null", () => {
   igual(E.canonPorEquipos([{ canonMensual: 2900 }, { canonMensual: "2900" }, { canonMensual: null }, {}]), 5800);
   igual(E.canonPorEquipos([{ marca: "GE" }, { canonMensual: 0 }]), null, "sin precios por equipo el total sigue siendo el cargado");
@@ -2493,6 +2638,36 @@ prueba("deshacer ajuste · si el canon cambió después, no se deshace", () => {
   const c = aplicarAjuste(E.ENTIDADES.contratos.normalizar({ economico: { canonMensual: 1000 } }), "2026-12-01", 1100, true);
   c.economico.canonMensual = 1500;
   igual(E.ajusteDeshacible(c).ok, false);
+});
+
+// ---------------------------------------------------------------------------
+// Renglón de ítems del presupuesto (presupuesto.js, fuera del núcleo).
+// La migración pasó "partes" a "venta" + subtipo y el formulario siguió
+// preguntando por tipo === "partes": el precio con intercambio se borraba al
+// guardar (auditoría 2026-12-04). formaItems es lo que ahora decide el renglón.
+// ---------------------------------------------------------------------------
+const ctxPresu = { window: {} };
+vm.createContext(ctxPresu);
+vm.runInContext(readFileSync(resolve(RAIZ, "presupuesto.js"), "utf8"), ctxPresu, { filename: "presupuesto.js" });
+const PRESU = ctxPresu.window.NEXO_PRESUPUESTO;
+
+prueba("presupuesto · venta de partes e intercambio llevan el renglón con intercambio", () => {
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "intercambio" }), "partes");
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "partes" }), "partes");
+  igual(PRESU.formaItems({ tipo: "partes" }), "partes");
+});
+
+prueba("presupuesto · venta de equipo lleva categoría; servicio y venta sin subtipo, el genérico", () => {
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "equipo" }), "equipos");
+  igual(PRESU.formaItems({ tipo: "equipos" }), "equipos");
+  igual(PRESU.formaItems({ tipo: "servicio" }), "servicio");
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "" }), "servicio");
+});
+
+prueba("presupuesto · el precio con intercambio rige si está marcado (US$ 22.900, no 34.000)", () => {
+  const p = { tipo: "venta", subtipo: "intercambio", economico: { moneda: "USD", ivaPct: 21 },
+    items: [{ detalle: "Bobina ficticia", cantidad: 1, unitario: 34000, unitarioIntercambio: 22900, intercambio: true }] };
+  igual(PRESU.calcPresupuesto(p).netoUnaVez, 22900);
 });
 
 // ===========================================================================

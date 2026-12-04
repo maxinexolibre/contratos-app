@@ -126,6 +126,8 @@ function renderPresuDetalle(id) {
   if (!p) { el.innerHTML = `<p class="empty">No encontrado. <a href="#presupuestos">Volver</a></p>`; return; }
   const cc = NEXO_PRESUPUESTO.calcPresupuesto(p);
   const tk = p.ticketId ? ticketPorId(p.ticketId) : null;
+  // Propuesta de venta que este presupuesto formaliza.
+  const prop = p.propuestaId ? (state.propuestas || []).find((x) => x.id === p.propuestaId) : null;
   const ro = state.soloLectura;
   el.innerHTML = `
     <div class="page-head">
@@ -133,7 +135,7 @@ function renderPresuDetalle(id) {
         <div class="kicker">${esc((PRE_TIPOS[p.tipo] || {}).label || p.tipo)} · <span class="badge ${p.estado}">${PRE_ESTADO_LABEL[p.estado]}</span></div>
         <h1>${esc(p.cliente?.nombreComercial || "—")}</h1>
         ${p.titulo ? `<p style="font-size:15px;margin:2px 0 4px;color:var(--taupe)">${esc(p.titulo)}</p>` : ""}
-        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}</p>
+        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}${prop ? ` · <a href="#propdetalle/${prop.id}">formaliza la propuesta ${esc(prop.numero)}</a>` : ""}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${ro ? "" : `<button class="btn sm" onclick="location.hash='presuform/${p.id}'">✎ Editar</button>`}
@@ -306,7 +308,9 @@ function renderPresuForm(id, ticketId) {
   if (!p.cliente.razonesSociales?.length) p.cliente.razonesSociales = [{ razonSocial: "", cuit: "", domicilio: "", principal: true }];
   window._draftPre = p;
   const eco = p.economico;
-  const ticketsAbiertos = state.tickets.filter((t) => TK_ESTADOS.find((e) => e.id === t.estado)?.grupo === "abierto" || t.id === p.ticketId);
+  // En un alta, guardar sin ticket crea uno: todo pedido queda en Tickets.
+  // Al editar no, para no inventarle un pedido de hoy a un presupuesto viejo.
+  const sinTicket = isNew ? "— Crear un ticket nuevo al guardar —" : "— sin ticket —";
   el.innerHTML = `
     <div class="kicker">${isNew ? "Alta" : "Edición"}</div>
     <div class="page-head"><h1>${isNew ? "Nuevo" : "Editar"} <span class="accent">presupuesto</span></h1></div>
@@ -315,7 +319,8 @@ function renderPresuForm(id, ticketId) {
         ${sel("Tipo de presupuesto", "tipo", p.tipo, Object.entries(PRE_TIPOS).map(([k, v]) => [k, v.label]))}
         ${sel("Subtipo (si es venta)", "subtipo", p.subtipo || "", Object.entries(PRE_SUBTIPOS))}
         <div class="field"><label>Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
-          <select data-path="ticketId" id="preTicket"><option value="">— sin ticket —</option>${ticketsAbiertos.map((t) => `<option value="${t.id}" ${p.ticketId === t.id ? "selected" : ""}>${esc(t.numero)} · ${esc(t.cliente?.nombreComercial || "")}</option>`).join("")}</select></div>
+          <select data-path="ticketId" id="preTicket">${opcionesTicket(p.cliente.nombreComercial, p.ticketId, sinTicket)}</select>
+          <span class="hint" id="preTicketAviso"></span></div>
         ${!isNew ? sel("Estado", "estado", p.estado, PRE_ESTADOS.map((e) => [e.id, e.label])) : ""}
         ${sel("Vendedor", "vendedorId", p.vendedorId || "", opcionesVendedor(p.vendedorId))}
         ${inp("Fecha de envío al cliente", "fechaEnvio", p.fechaEnvio || "", "", "date")}
@@ -364,14 +369,19 @@ function renderPresuForm(id, ticketId) {
   const form = document.getElementById("pform");
   form.onsubmit = (e) => { e.preventDefault(); guardarPresu(isNew, id); };
   form.querySelector('[data-path="tipo"]').onchange = onTipoPresuChange;
+  // El subtipo decide el renglón (partes con intercambio, equipo con
+  // categoría): cambiarlo también re-dibuja los ítems.
+  form.querySelector('[data-path="subtipo"]').onchange = onTipoPresuChange;
   form.addEventListener("input", refrescarTotalesPresu);
+  conectarSelectorTicket("preTicket", form.querySelector('[data-path="cliente.nombreComercial"]'), "preTicketAviso", sinTicket);
   actualizarTipoHint();
   refrescarTotalesPresu();
 }
 // Sección de ítems (depende del tipo). Se re-renderiza al cambiar el tipo.
 function renderPresuItemsSection() {
   const p = window._draftPre;
-  const tipo = p.tipo;
+  // La forma sale de tipo + subtipo, no del tipo solo: ver formaItems().
+  const tipo = NEXO_PRESUPUESTO.formaItems(p);
   const itemsLegend = tipo === "partes" ? "Partes a cotizar" : tipo === "equipos" ? "Equipo y conceptos" : "Ítems / servicios";
   const g = p.garantia || {};
   return `
@@ -432,9 +442,11 @@ function leerItemsPresu() {
     p.garantia[k] = f.type === "checkbox" ? f.checked : f.type === "number" ? (f.value === "" ? "" : Number(f.value)) : f.value;
   });
 }
-function onTipoPresuChange(e) {
+function onTipoPresuChange() {
   leerItemsPresu();
-  window._draftPre.tipo = e.target.value;
+  const form = document.getElementById("pform");
+  window._draftPre.tipo = form.querySelector('[data-path="tipo"]').value;
+  window._draftPre.subtipo = form.querySelector('[data-path="subtipo"]').value;
   document.getElementById("itemsSection").innerHTML = renderPresuItemsSection();
   actualizarTipoHint();
   refrescarTotalesPresu();
@@ -478,6 +490,13 @@ async function guardarPresu(isNew, id) {
     setPath(p, f.dataset.path, v);
   });
   leerItemsPresu();
+  // Un cambio de estado desde el formulario pasa por el mismo camino que los
+  // botones: validación de las reglas, "¿Lleva comisión?" al enviar, ticket
+  // ganado al aprobar. Antes se guardaba directo y un borrador quedaba
+  // Aprobado sin comisión marcada y con el ticket sin ganar (auditoría
+  // 2026-12-04). Acá se guarda lo demás con el estado anterior.
+  const estadoPedido = !isNew && prev !== p.estado ? p.estado : null;
+  if (estadoPedido) p.estado = prev;
   // razones sociales
   p.cliente.razonesSociales = [...document.querySelectorAll("#preRazones .rs-row")].map((row) => {
     const o = {};
@@ -486,11 +505,19 @@ async function guardarPresu(isNew, id) {
     return o;
   }).filter((r) => r.razonSocial);
   if (p.cliente.razonesSociales.length && !p.cliente.razonesSociales.some((r) => r.principal)) p.cliente.razonesSociales[0].principal = true;
+  if (!p.cliente.nombreComercial && !p.cliente.razonesSociales.length) { toast("Falta el cliente", true, true); return; }
+  if (!p.cliente.nombreComercial && p.cliente.razonesSociales.length) p.cliente.nombreComercial = p.cliente.razonesSociales[0].razonSocial;
+  // Alta sin pedido previo: se crea el ticket, así nada queda fuera de Tickets.
+  if (isNew && !p.ticketId) {
+    try {
+      const nuevo = await crearTicketPara({ cliente: p.cliente, pais: p.pais, descripcion: p.titulo,
+        tipoPedido: p.tipo === "venta" ? (p.subtipo === "equipo" ? "equipo" : "parte") : "servicio" });
+      p.ticketId = nuevo.id;
+    } catch (e) { toast("No se pudo crear el ticket: " + e.message, true, true); return; }
+  }
   // denormalizar número de ticket para el documento
   const tk = p.ticketId ? ticketPorId(p.ticketId) : null;
   p.ticketNumero = tk?.numero || "";
-  if (!p.cliente.nombreComercial && !p.cliente.razonesSociales.length) { toast("Falta el cliente", true, true); return; }
-  if (!p.cliente.nombreComercial && p.cliente.razonesSociales.length) p.cliente.nombreComercial = p.cliente.razonesSociales[0].razonSocial;
   if (!isNew && prev !== p.estado) p.historialEstados.push({ estado: p.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   // Chile numera con sufijo: sin él, P20260709 de Chile y de Argentina eran
   // dos presupuestos distintos con el mismo número (pasó entre julio y octubre de 2026).
@@ -508,12 +535,14 @@ async function guardarPresu(isNew, id) {
     go("presudetalle/" + p.id);
     if (isNew) { toast("Creado ✓ — generando .docx…"); setTimeout(() => generarPresupuestoDocx(p.id), 400); }
     else toast("Guardado ✓");
+    if (estadoPedido) await cambiarEstadoPresu(p.id, estadoPedido);
   } catch (e) { toast("Error: " + e.message, true, true); }
 }
 // Impresión del presupuesto (misma línea que el contrato)
-function generarPresuPDF(id) {
+async function generarPresuPDF(id) {
   const p = presuPorId(id);
   if (!p) return;
+  await NEXO_FIRMA.cargar();
   const m = NEXO_PRESUPUESTO.construirPresupuesto(p, { plantilla: false });
   document.getElementById("printRoot").innerHTML = renderPresupuestoHTML(m);
   window.print();
@@ -571,8 +600,8 @@ function renderPresupuestoHTML(m) {
         ? `<p class="intro">${m.garantia.libre}</p>`
         : `<table class="eco">${m.garantia.puntos.map(([l, v]) => `<tr><th style="width:26%">${l}</th><td class="cond">${v}</td></tr>`).join("")}</table>`
     }` : ""}
-    <div class="sign">
-      <div><b>Por Nexolibre</b><br>Aclaración / cargo:</div>
+    <div class="sign" style="margin-top:${NEXO_FIRMA.MARGEN_SUPERIOR}">
+      ${NEXO_FIRMA.celdaHTML("Por Nexolibre", { plantilla: m.plantilla })}
       <div><b>Conformidad del Cliente · ${m.firmaCliente}</b><br>Aclaración / cargo:</div>
     </div>
     <div class="foot">${m.pie}${m.plantilla ? ' Los campos <span class="ph">[entre corchetes]</span> se completan al emitir.' : ""}<br>Nexolibre es miembro de <img src="${NEXO_BRAND.grupoNexo}" alt="Grupo Nexo" />.</div>`;

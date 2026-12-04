@@ -44,6 +44,40 @@ async function imagen(nombre) {
   return _imgCache[nombre];
 }
 
+// Fila de firmas: Nexolibre a la izquierda (firma del CEO, nombre y cargo,
+// de firma.js) y el cliente a la derecha. La imagen va en una fila propia,
+// sin bordes, encima de la línea: Word no deja superponerla como en el PDF.
+// Las dos celdas de esa fila tienen la misma altura, así las líneas quedan
+// parejas aunque no haya imagen.
+function tablaFirmasDocx(D, etiquetaNx, celdaCliente, { plantilla = false } = {}) {
+  const { Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle } = D;
+  const F = NEXO_FIRMA.FIRMANTE;
+  const ninguno = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" };
+  const sinBorde = ["top", "bottom", "left", "right", "insideHorizontal", "insideVertical"].reduce((a, k) => (a[k] = ninguno, a), {});
+  const img = NEXO_FIRMA.imagenDocx(D, { plantilla });
+  const linea = { top: { style: BorderStyle.SINGLE, size: 6, color: DC.ink } };
+  const t = (text, o = {}) => new TextRun({ text, size: o.size ?? 17, bold: o.bold, color: o.color, font: FB });
+  const celdaNx = [
+    new Paragraph({ children: [t(etiquetaNx, { bold: true, size: 18 })] }),
+    new Paragraph({ children: [t(F.nombre)] }),
+    new Paragraph({ children: [t(F.cargo, { color: DC.mut })] }),
+  ];
+  const ancho = celdaCliente ? 50 : 45;
+  const filaImg = new TableRow({ height: { value: 1000, rule: "atLeast" }, children: [
+    new TableCell({ width: { size: ancho, type: WidthType.PERCENTAGE }, borders: sinBorde, verticalAlign: "bottom",
+      children: [new Paragraph({ indent: { left: 80 }, children: img ? [img] : [] })] }),
+    ...(celdaCliente ? [new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, borders: sinBorde, children: [new Paragraph({ children: [] })] })]
+      : [new TableCell({ width: { size: 55, type: WidthType.PERCENTAGE }, borders: sinBorde, children: [new Paragraph({ children: [] })] })]),
+  ] });
+  const filaTxt = new TableRow({ cantSplit: true, children: [
+    new TableCell({ width: { size: ancho, type: WidthType.PERCENTAGE }, margins: { top: 80, right: 200 }, borders: linea, children: celdaNx }),
+    celdaCliente
+      ? new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, margins: { top: 80, left: 200 }, borders: linea, children: celdaCliente })
+      : new TableCell({ width: { size: 55, type: WidthType.PERCENTAGE }, borders: sinBorde, children: [new Paragraph({ children: [] })] }),
+  ] });
+  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: sinBorde, rows: [filaImg, filaTxt] });
+}
+
 async function generarDocx(id) {
   const c = state.data.find((x) => x.id === id);
   // Una propuesta comercial tiene su propio documento, sin cláusulas.
@@ -51,6 +85,7 @@ async function generarDocx(id) {
   toast("Generando documento…");
   try {
     const D = await cargarDocx();
+    await NEXO_FIRMA.cargar();
     const m = NEXO_CONTRATO.construirContrato(c, { plantilla: false });
     const blob = await armarDocx(D, m, c);
     const nombre = `${c.numero || "Contrato"} - ${nombreCliente(c)} - ${m.esContrato ? "Programa" : "Propuesta"} de Continuidad Operativa.docx`
@@ -192,28 +227,11 @@ async function armarDocx(D, m, c) {
   }
 
   // ---------- Firmas ----------
-  const sinBorde = ["top", "bottom", "left", "right", "insideHorizontal", "insideVertical"]
-    .reduce((a, k) => (a[k] = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }, a), {});
-  kids.push(new Paragraph({ text: "", spacing: { before: 500 } }));
-  kids.push(new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE }, borders: sinBorde,
-    rows: [new TableRow({
-      children: [
-        new TableCell({
-          width: { size: 50, type: WidthType.PERCENTAGE }, margins: { top: 80, right: 200 },
-          borders: { top: { style: BorderStyle.SINGLE, size: 6, color: DC.ink } },
-          children: [new Paragraph({ children: [new TextRun({ text: "Por el Prestador · Nexolibre", bold: true, size: 18, font: FB })] }),
-                     new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] })],
-        }),
-        new TableCell({
-          width: { size: 50, type: WidthType.PERCENTAGE }, margins: { top: 80, left: 200 },
-          borders: { top: { style: BorderStyle.SINGLE, size: 6, color: DC.ink } },
-          children: [new Paragraph({ children: [new TextRun({ text: "Por el Cliente · ", bold: true, size: 18, font: FB }), ...runs(m.firmaCliente, { size: 18 })] }),
-                     new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] })],
-        }),
-      ],
-    })],
-  }));
+  kids.push(new Paragraph({ text: "", spacing: { before: 300 }, keepNext: true }));
+  kids.push(tablaFirmasDocx(D, "Por el Prestador · Nexolibre", [
+    new Paragraph({ children: [new TextRun({ text: "Por el Cliente · ", bold: true, size: 18, font: FB }), ...runs(m.firmaCliente, { size: 18 })] }),
+    new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] }),
+  ], { plantilla: m.plantilla }));
 
   // ---------- ANEXO II ----------
   if (m.fichas.length) {
@@ -272,6 +290,7 @@ async function generarPresupuestoDocx(id) {
   toast("Generando presupuesto…");
   try {
     const D = await cargarDocx();
+    await NEXO_FIRMA.cargar();
     const m = NEXO_PRESUPUESTO.construirPresupuesto(p, { plantilla: false });
     const blob = await armarPresupuestoDocx(D, m);
     const nombre = `${p.numero || "Presupuesto"} - ${nombreCliente(p)} - Presupuesto ${m.tipoLabel}.docx`.replace(/[\/\\:*?"<>|]/g, "-");
@@ -412,17 +431,11 @@ async function armarPresupuestoDocx(D, m) {
   }
 
   // Firmas
-  kids.push(new Paragraph({ text: "", spacing: { before: 400 } }));
-  kids.push(new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: ["top", "bottom", "left", "right", "insideHorizontal", "insideVertical"].reduce((a, k) => (a[k] = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }, a), {}),
-    rows: [new TableRow({
-      children: [
-        new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, margins: { top: 80, right: 200 }, borders: { top: { style: BorderStyle.SINGLE, size: 6, color: DC.ink } }, children: [new Paragraph({ children: [new TextRun({ text: "Por Nexolibre", bold: true, size: 18, font: FB })] }), new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] })] }),
-        new TableCell({ width: { size: 50, type: WidthType.PERCENTAGE }, margins: { top: 80, left: 200 }, borders: { top: { style: BorderStyle.SINGLE, size: 6, color: DC.ink } }, children: [new Paragraph({ children: [new TextRun({ text: "Conformidad del Cliente · ", bold: true, size: 18, font: FB }), ...runs(m.firmaCliente, { size: 18 })] }), new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] })] }),
-      ],
-    })],
-  }));
+  kids.push(new Paragraph({ text: "", spacing: { before: 300 }, keepNext: true }));
+  kids.push(tablaFirmasDocx(D, "Por Nexolibre", [
+    new Paragraph({ children: [new TextRun({ text: "Conformidad del Cliente · ", bold: true, size: 18, font: FB }), ...runs(m.firmaCliente, { size: 18 })] }),
+    new Paragraph({ children: [new TextRun({ text: "Aclaración / cargo:", size: 17, color: DC.mut, font: FB })] }),
+  ], { plantilla: m.plantilla }));
 
   const doc = new Document({
     creator: "Nexolibre",
@@ -459,6 +472,7 @@ async function generarPropuestaDocx(id) {
   toast("Generando propuesta…");
   try {
     const D = await cargarDocx();
+    await NEXO_FIRMA.cargar();
     const m = NEXO_PROPUESTA.construirPropuesta(p, cli);
     const blob = await armarPropuestaDocx(D, m);
     const a = document.createElement("a");
@@ -560,6 +574,8 @@ async function armarPropuestaDocx(D, m) {
   kids.push(P(m.aviso, { italics: true, color: GRIS, size: 16, before: 120 }));
   kids.push(linea());
   kids.push(P(m.cierre));
+  kids.push(new Paragraph({ text: "", spacing: { before: 200 }, keepNext: true }));
+  kids.push(tablaFirmasDocx(D, "Por Nexolibre", null));
 
   // ---------- Membrete ----------
   const header = new Header({ children: [new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: sinBorde, rows: [

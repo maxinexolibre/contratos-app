@@ -40,4 +40,7 @@ window.NEXO_CONFIG = {
   // hasta que alguien aprieta Publicar: el repo de la web es público y una
   // foto subida ahí ya es visible para cualquiera.
   fotosCatalogoPath: "data/v3/catalogo-fotos",
+  // Firma manuscrita del CEO (PNG sin fondo) que llevan los documentos.
+  // Va en el repo privado a propósito: ver firma.js.
+  firmaPath: "data/v3/firma-nexolibre.png",
 };

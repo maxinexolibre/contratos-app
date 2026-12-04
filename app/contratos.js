@@ -62,8 +62,6 @@ function moneyMapa(mapa, factor = 1) {
 function renderDashboard() {
   const el = document.getElementById("view-dashboard");
   const vigentes = state.data.filter((c) => ACTIVOS.has(c.estado));
-  const pipeline = [...state.data.filter((c) => ["borrador", "enviada", "negociacion"].includes(c.estado)),
-    ...propuestasAbiertas()];
   const mrrMap = mrrPorMoneda(vigentes);
   // La dona es en dólares: mezclar pesos en el mismo gráfico daría porciones
   // sin sentido. Lo que está en otra moneda se aclara debajo.
@@ -100,7 +98,6 @@ function renderDashboard() {
     ${barraPais()}
     <div class="grid-kpi">
       ${kpi("Contratos vigentes", vigentes.length, "en servicio activo")}
-      ${kpi("En pipeline", pipeline.length, "propuestas abiertas")}
       ${kpi("Ingreso mensual (MRR)", moneyMapa(mrrMap), `${moneyMapa(mrrMap, 12)} anualizado`)}
       ${kpi("Por vencer", venc.length, "≤ 30 días", venc.length ? "warn" : "")}
       ${kpi("Ajustes sin registrar", pend.length, pend.length ? "revisar si se aplicaron" : "todo al día", pend.length ? "danger" : "")}
@@ -182,9 +179,15 @@ function propuestasAbiertas() {
 }
 // Aceptadas cuyo contrato todavía no se redactó. Las del esquema anterior
 // quedan afuera: están operando hace tiempo y no son trabajo comercial nuevo.
+// Una venta aceptada espera su presupuesto, no un contrato.
 function propuestasSinContrato() {
-  return (state.propuestas || []).filter((p) => p.estado === "Aceptada" && !p.contratoId && !p.esquemaAnterior);
+  return (state.propuestas || []).filter((p) => p.estado === "Aceptada" && !p.esquemaAnterior
+    && (p.tipo === "venta" ? !p.presupuestoId : !p.contratoId));
 }
+// El pipeline es de propuestas: un contrato firmado o vencido ya no está en
+// juego y se mira en el área de Contratos. Antes el tablero mezclaba las dos
+// instancias y no se sabía dónde buscar cada cosa.
+const CONTRATO_HECHO = new Set(["firme_vigente", "vencida"]);
 function renderPipeline() {
   const el = document.getElementById("view-pipeline");
   const props = propuestasAbiertas();
@@ -195,7 +198,7 @@ function renderPipeline() {
     <div class="kicker">Flujo comercial</div>
     <div class="page-head"><h1>Pipeline de <span class="accent">propuestas</span></h1>
       ${state.soloLectura ? "" : `<a class="btn primary" href="#propform">+ Nueva propuesta</a>`}</div>
-    <div class="kanban">${KANBAN_COLS.map((estId) => {
+    <div class="kanban">${KANBAN_COLS.filter((estId) => !CONTRATO_HECHO.has(estId)).map((estId) => {
       const cards = [
         ...props.filter((p) => PROP_COLUMNA[p.estado] === estId).map(kcardProp),
         ...state.data.filter((c) => c.estado === estId).map(kcard),
@@ -203,7 +206,7 @@ function renderPipeline() {
       const html = col(ESTADO_LABEL[estId], cards);
       // Después de "Negociación" van las aceptadas que esperan contrato.
       return estId === "negociacion" && sinContrato.length
-        ? html + col("Aceptada · falta contrato", sinContrato.map(kcardProp)) : html;
+        ? html + col("Aceptada · falta formalizar", sinContrato.map(kcardProp)) : html;
     }).join("")}</div>`;
 }
 function kcardProp(p) {
@@ -211,11 +214,13 @@ function kcardProp(p) {
   const accion = state.soloLectura ? ""
     : p.estado === "Borrador" ? `<button class="btn sm" onclick="enviarPropuesta('${esc(p.id)}')">→ Enviada</button>`
     : p.estado === "Enviada" ? `<button class="btn sm" onclick="aceptarPropuesta('${esc(p.id)}')">✓ Aceptada</button>`
+    : p.estado === "Aceptada" && p.tipo === "venta" ? `<button class="btn sm" onclick="generarPresupuestoVenta('${esc(p.id)}')">Generar presupuesto</button>`
     : p.estado === "Aceptada" ? `<button class="btn sm" onclick="generarContrato('${esc(p.id)}')">Generar contrato</button>` : "";
   return `<div class="kcard">
     <div class="cli" onclick="location.hash='propdetalle/${esc(p.id)}'" style="cursor:pointer">${esc(cli)}</div>
-    <div class="meta">${esc(p.numero)} · ${p.equipos.length} equipos${p.fechas.enviado ? ` · enviada ${esc(p.fechas.enviado)}` : ""}</div>
-    <div class="row"><span class="num-usd">${money(p.economico.canonMensual, p.economico.moneda)}/mes</span>${accion}</div></div>`;
+    <div class="meta">${esc(p.numero)} · ${p.tipo === "venta" ? "venta" : `${p.equipos.length} equipos`}${p.fechas.enviado ? ` · enviada ${esc(p.fechas.enviado)}` : ""}</div>
+    <div class="row"><span class="num-usd">${p.tipo === "venta" ? money(p.economico.precio || 0, p.economico.moneda)
+      : `${money(p.economico.canonMensual, p.economico.moneda)}/mes`}</span>${accion}</div></div>`;
 }
 function kcard(c) {
   const next = nextEstado(c.estado);
@@ -902,6 +907,9 @@ function renderForm(id) {
         ${inp("Contacto", "cliente.contacto", c.cliente.contacto)}
         ${inp("Localidad", "cliente.localidad", c.cliente.localidad)}
         ${inp("Provincia", "cliente.provincia", c.cliente.provincia)}
+        <div class="field"><label>Ticket vinculado <span class="hint">(pedido del cliente)</span></label>
+          <select data-path="ticketId" id="ctrTicket">${opcionesTicket(c.cliente.nombreComercial, c.ticketId, "— sin ticket —")}</select>
+          <span class="hint" id="ctrTicketAviso"></span></div>
       </div>
       <div style="margin-top:14px">
         <label style="font-weight:700;font-size:13px">Razones sociales <span class="hint">— un mismo cliente puede tener varias. Marcá cuál factura y firma el contrato.</span></label>
@@ -997,6 +1005,12 @@ function renderForm(id) {
       </div>
     </form>`;
   document.getElementById("cform").onsubmit = (e) => { e.preventDefault(); guardarForm(isNew); };
+  // Un contrato cargado a mano no crea ticket (suele ser uno ya firmado),
+  // pero sí sugiere los pedidos abiertos de ese cliente que nadie respondió.
+  conectarSelectorTicket("ctrTicket", document.querySelector('#cform [data-path="cliente.nombreComercial"]'), "ctrTicketAviso", "— sin ticket —");
+  // Sin esto el total del contrato quedaba editable hasta tocar un equipo y se
+  // podía guardar un total que no era la suma.
+  sumarCanonEquipos(document.getElementById("equipos"));
 }
 function inp(label, path, val, cls = "", type = "text") {
   return `<div class="field ${cls}"><label>${label}</label><input type="${type}" data-path="${path}" value="${val === 0 ? 0 : esc(val || "")}"></div>`;
@@ -1036,22 +1050,42 @@ function quitarEquipo(btn) {
   sumarCanonEquipos(lista);
 }
 // La lista dice en `data-total` cuál es el campo del canon total.
+//
+// Con un solo equipo el total sigue editable y se copia al equipo: era el caso
+// común (una propuesta de un equipo) y el total bloqueado se leía como "no me
+// deja cambiar el canon". Con varios, el total no puede repartirse solo, así
+// que queda bloqueado y el cartel dice dónde se cambia.
 function sumarCanonEquipos(el) {
   const lista = el?.classList?.contains("equipos-list") ? el : el?.closest?.(".equipos-list");
   const total = lista && document.querySelector(lista.dataset.total);
   if (!total) return;
-  const equipos = [...lista.querySelectorAll('[data-eq="canonMensual"]')].map((i) => ({ canonMensual: i.value }));
+  if (!total.dataset.sincro) {
+    total.dataset.sincro = "1";
+    total.addEventListener("input", () => {
+      const campos = lista.querySelectorAll('[data-eq="canonMensual"]');
+      if (campos.length === 1 && campos[0].value !== "") campos[0].value = total.value;
+    });
+  }
+  const campos = [...lista.querySelectorAll('[data-eq="canonMensual"]')];
+  const equipos = campos.map((i) => ({ canonMensual: i.value }));
   const suma = NEXO_ESQUEMA.canonPorEquipos(equipos);
   const n = equipos.filter((e) => Number(e.canonMensual) > 0).length;
   const hint = document.getElementById(lista.id + "Suma");
+  const unico = campos.length === 1;
   if (suma != null) {
     total.value = suma;
-    total.readOnly = true;
+    total.readOnly = !unico;
+    total.classList.toggle("solo-lectura", !unico);
+    total.title = unico ? "" : "Es la suma del canon de cada equipo: cambialo en la fila del equipo (Canon/mes).";
     const sin = equipos.length - n;
-    if (hint) hint.textContent = `Suma del canon de ${n} equipo${n > 1 ? "s" : ""}. Se edita en cada equipo.`
-      + (sin ? ` Ojo: ${sin} equipo${sin > 1 ? "s" : ""} sin canon no suma${sin > 1 ? "n" : ""}.` : "");
+    if (hint) hint.textContent = unico
+      ? "Es el canon del único equipo: cambiarlo acá o en el equipo da lo mismo."
+      : `Suma del canon de ${n} equipo${n > 1 ? "s" : ""}. Para cambiarlo, editá el "Canon/mes" de cada equipo, más abajo.`
+        + (sin ? ` Ojo: ${sin} equipo${sin > 1 ? "s" : ""} sin canon no suma${sin > 1 ? "n" : ""}.` : "");
   } else {
     total.readOnly = false;
+    total.classList.remove("solo-lectura");
+    total.title = "";
     if (hint) hint.textContent = "";
   }
 }
@@ -1249,7 +1283,7 @@ function renderTramosKV(c) {
   return `<dt>Se factura hoy</dt><dd><b>${money(canonHoy(c), m)}</b>${vig ? ` <span class="muted">· tramo ${rango(vig)}${vig.motivo ? `<br>${esc(vig.motivo)}` : ""}</span>` : " <span class=\"muted\">(canon pleno)</span>"}</dd>
     ${ts.filter((t) => t !== vig && !(vig && t.desde === vig.desde && t.hasta === vig.hasta)).map((t) => `<dt>Tramo ${rango(t)}</dt><dd>${money(t.canonMensual, m)}${t.motivo ? ` <span class="muted">· ${esc(t.motivo)}</span>` : ""}</dd>`).join("")}`;
 }
-function addEquipo() { document.getElementById("equipos").insertAdjacentHTML("beforeend", eqRow()); }
+function addEquipo() { const l = document.getElementById("equipos"); l.insertAdjacentHTML("beforeend", eqRow()); sumarCanonEquipos(l); }
 function rsRow(r = {}) {
   return `<div class="rs-row">
     <input placeholder="Razón social" data-rs="razonSocial" value="${esc(r.razonSocial || "")}">
@@ -1365,10 +1399,12 @@ async function guardarForm(isNew) {
     c.historialEstados = c.historialEstados || [];
     c.historialEstados.push({ estado: c.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   }
+  c.ticketId = c.ticketId || null;
   if (isNew) state.data.push(c);
   else { const i = state.data.findIndex((x) => x.id === state.editId); state.data[i] = c; }
   try {
     await persist(`${isNew ? "Alta" : "Edición"} ${c.numero} · ${nombreCliente(c)}`);
+    try { await marcarTicketRespondido(c.ticketId ? ticketPorId(c.ticketId) : null, `Ticket: contrato ${c.numero}`); } catch { /* el ticket queda abierto; no frena el contrato */ }
     go("detalle/" + c.id);
     // Recién creada: se ofrece el .docx para editarlo y mandarlo.
     if (isNew) {
@@ -1389,9 +1425,10 @@ const LEGAL = {
   garantiaReparacionDias: 90, limiteCanones: 3, confidAnios: 2,
   preavisoNoRenovacion: 60, indiceLabel: { US_CPI: "US CPI", IPC_INDEC: "IPC INDEC" },
 };
-function generarPDF(id) {
+async function generarPDF(id) {
   const c = state.data.find((x) => x.id === id);
   if (!c) return;
+  await NEXO_FIRMA.cargar();
   const m = NEXO_CONTRATO.construirContrato(c, { plantilla: false });
   document.getElementById("printRoot").innerHTML = renderContratoHTML(m);
   window.print();
@@ -1468,8 +1505,8 @@ function renderContratoHTML(m) {
     <h1 style="font-size:22px;color:#645d56">Términos y Condiciones Generales del Programa</h1>
     <p class="cl">${m.preambulo}</p>
     ${m.clausulas.map((cl) => `<div class="clause"><h3>${cl.titulo}</h3><p class="cl">${cl.cuerpo}</p></div>`).join("")}
-    <div class="sign">
-      <div><b>Por el Prestador · Nexolibre</b><br>Aclaración / cargo:</div>
+    <div class="sign" style="margin-top:${NEXO_FIRMA.MARGEN_SUPERIOR}">
+      ${NEXO_FIRMA.celdaHTML("Por el Prestador · Nexolibre", { plantilla: m.plantilla })}
       <div><b>Por el Cliente · ${m.firmaCliente}</b><br>Aclaración / cargo:</div>
     </div>
 

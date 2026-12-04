@@ -982,7 +982,12 @@
       out.push({ origenTipo, op, numero: op.numero, etapa: etapaOperacion(origenTipo, op) });
     };
     for (const p of ctx.presupuestos || []) revisar("Presupuesto", p, ["Enviado", "Aprobado"].includes(p.estado));
-    for (const p of ctx.propuestas || []) revisar("Propuesta", p, ["Enviada", "Aceptada"].includes(p.estado));
+    // La propuesta de venta no lleva marca: la comisión se decide en el
+    // presupuesto que la formaliza, que es lo que se factura y se cobra.
+    // Marcar las dos contaba la misma venta dos veces.
+    for (const p of ctx.propuestas || []) {
+      if (p.tipo !== "venta") revisar("Propuesta", p, ["Enviada", "Aceptada"].includes(p.estado));
+    }
     return out;
   }
 

@@ -896,6 +896,30 @@
     try { return soloPropias() ? 0 : CM.alertas(ctx()).length; } catch { return 0; }
   }
 
+  /**
+   * Totales por estado y por persona para los tableros (Inicio y Equipo), con
+   * el mismo alcance que la pantalla: cada comercial ve solo lo suyo.
+   * Sin el historial completo cargado un cliente puede figurar como nuevo:
+   * el tablero lo aclara y manda a Comisiones, que lo carga.
+   */
+  function resumenComisiones() {
+    try {
+      if (!P.puede(rol(), "marcasComision", "leer")) return null;
+      const yo = soloPropias();
+      const filas = CM.filasSeguimiento(ctx())
+        .map((r) => (yo ? { ...r, lineas: r.lineas.filter((l) => l.vendedorId === yo) } : r))
+        .filter((r) => r.lineas.length);
+      const porPersona = {};
+      for (const r of filas) for (const l of r.lineas) {
+        if (l.estado === "Anulada") continue;
+        const e = porPersona[l.nombre] || (porPersona[l.nombre] = {});
+        e[l.moneda] = E.money((e[l.moneda] || 0) + l.monto);
+      }
+      return { totales: CM.totalesSeguimiento(filas), porPersona, operaciones: filas.length,
+        alertas: yo ? 0 : CM.alertas(ctx()).length, etiqueta: ETIQUETA };
+    } catch { return null; }
+  }
+
   // ==========================================================================
 
   global.NEXO_VISTAS = global.NEXO_VISTAS || {};
@@ -907,6 +931,6 @@
   Object.assign(global, {
     marcarComision, marcarComisionYVolver, registrarPagoComision: registrarPago,
     cerrarModalComision: cerrarModal, exportarComisionesCSV, cargarComisionHistorica,
-    tarjetaComision, cantidadAlertasComision: cantidadAlertas,
+    tarjetaComision, cantidadAlertasComision: cantidadAlertas, resumenComisiones,
   });
 })(typeof window !== "undefined" ? window : globalThis);

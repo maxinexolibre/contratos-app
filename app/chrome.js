@@ -21,6 +21,9 @@ async function init() {
   } else {
     loadDemo();
   }
+  // La firma se baja en segundo plano: cuando alguien abre un documento ya
+  // está, y si no, cada documento la espera antes de armarse.
+  if (state.mode === "connected") NEXO_FIRMA.cargar();
   refreshWho();
   router();
 }
@@ -38,12 +41,20 @@ function loadDemo() {
   }
   localStorage.setItem(LS.demoVer, DEMO_VERSION);
 }
-function resetDemo() {
-  [LS.demo, LS.demoPresu, LS.demoTickets, LS.demoVer].forEach((k) => localStorage.removeItem(k));
+// Cierra la sesión en este navegador: olvida el token y pasa a la vista de
+// ejemplo. No toca ningún dato, ni del repo ni de la copia demo guardada.
+// Antes había acá un "Restablecer datos demo" que pasaba a los datos de
+// ejemplo sin olvidar el token: se apretó creyendo que desconectaba, la
+// pantalla quedó con datos ficticios y pareció que se había borrado todo.
+function desconectar() {
+  localStorage.removeItem(LS.pat);
+  repo = null;
+  state.soloLectura = false;
   loadDemo();
-  toast("Datos demo restablecidos");
   closeSetup();
+  refreshWho();
   router();
+  toast("Sesión cerrada en este navegador. Tus datos siguen en el repositorio.");
 }
 function refreshWho() {
   const el = document.getElementById("who");
@@ -59,34 +70,46 @@ function refreshWho() {
 // ============================================================
 //  Router / navegación
 // ============================================================
-// La app se divide en dos áreas de trabajo, cada una con su tablero y secciones.
+// Las áreas del trabajo comercial, en el orden del circuito: el pedido del
+// cliente (ticket) deriva en una propuesta o en un presupuesto, y de ahí en
+// un contrato o una venta. Cada área abre con su tablero; Inicio junta lo más
+// relevante de todas. Antes las propuestas colgaban de Contratos y los tickets
+// de Presupuestos: había que adivinar dónde estaba cada cosa.
+// Clientes, Facturación y Reportes sirven a todas: van en Inicio. La
+// administración de la empresa es otro sistema, que se conecta con este.
 const SUBNAV = {
-  contratos: [["dashboard", "Tablero"], ["pipeline", "Pipeline"], ["propuestas", "Propuestas"],
-    ["listado", "Contratos"], ["agenda", "Vencimientos"]],
-  presupuestos: [["ptablero", "Tablero"], ["presupuestos", "Presupuestos"], ["tickets", "Tickets"], ["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"]],
-  marketing: [["semana", "Esta semana"], ["mktablero", "Tablero"], ["campanas", "Campañas"], ["leads", "Leads"], ["canales", "Canales"]],
-  equipo: [["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
-  catalogo: [["catalogo", "Catálogo"], ["catrapida", "Carga rápida"], ["catauditoria", "Auditoría"], ["catpublicar", "Publicar en la web"]],
+  inicio: [["inicio", "Resumen"], ["clientes", "Clientes"], ["facturacion", "Facturación"], ["reportes", "Reportes"]],
+  tickets: [["tktablero", "Tablero"], ["tickets", "Tickets"]],
+  propuestas: [["proptablero", "Tablero"], ["pipeline", "Pipeline"], ["propuestas", "Propuestas"]],
+  presupuestos: [["ptablero", "Tablero"], ["presupuestos", "Presupuestos"]],
+  contratos: [["dashboard", "Tablero"], ["listado", "Contratos"], ["agenda", "Vencimientos"]],
+  equipo: [["eqtablero", "Tablero"], ["vendedores", "Vendedores"], ["comisiones", "Comisiones"]],
+  marketing: [["mktablero", "Tablero"], ["semana", "Esta semana"], ["campanas", "Campañas"], ["leads", "Leads"], ["canales", "Canales"]],
+  catalogo: [["cattablero", "Tablero"], ["catalogo", "Inventario"], ["catrapida", "Carga rápida"], ["catauditoria", "Auditoría"], ["catpublicar", "Publicar en la web"]],
 };
-// A qué área pertenece cada vista/ruta.
+// A qué área pertenece cada vista/ruta. Las rutas no cambian: los enlaces
+// guardados y los que arman las otras pantallas siguen andando.
 const VIEW_WS = {
-  dashboard: "contratos", listado: "contratos", agenda: "contratos", detalle: "contratos", form: "contratos", pipeline: "contratos",
-  propuestas: "contratos", propdetalle: "contratos", propform: "contratos",
+  inicio: "inicio", clientes: "inicio", cliform: "inicio", facturacion: "inicio", cambio: "inicio", reportes: "inicio", direccion: "inicio",
+  tktablero: "tickets", tickets: "tickets", tkdetalle: "tickets", tkform: "tickets",
+  proptablero: "propuestas", pipeline: "propuestas", propuestas: "propuestas", propdetalle: "propuestas", propform: "propuestas",
   ptablero: "presupuestos", presupuestos: "presupuestos", presudetalle: "presupuestos", presuform: "presupuestos", presuimportar: "presupuestos",
-  tickets: "presupuestos", tkdetalle: "presupuestos", tkform: "presupuestos", reportes: "presupuestos", direccion: "presupuestos",
-  facturacion: "presupuestos", cambio: "presupuestos", clientes: "presupuestos", cliform: "presupuestos",
+  dashboard: "contratos", listado: "contratos", agenda: "contratos", detalle: "contratos", form: "contratos",
+  eqtablero: "equipo", vendedores: "equipo", vnddetalle: "equipo", vndform: "equipo", comisiones: "equipo", comhistorico: "equipo",
   mktablero: "marketing", campanas: "marketing", campdetalle: "marketing", campform: "marketing",
   leads: "marketing", leadform: "marketing", canales: "marketing",
   semana: "marketing", importar: "marketing",
-  vendedores: "equipo", vnddetalle: "equipo", vndform: "equipo", comisiones: "equipo", comhistorico: "equipo",
-  catalogo: "catalogo", catform: "catalogo", catauditoria: "catalogo", catpublicar: "catalogo", catrapida: "catalogo",
+  cattablero: "catalogo", catalogo: "catalogo", catform: "catalogo", catauditoria: "catalogo", catpublicar: "catalogo", catrapida: "catalogo",
 };
-const WS_HOME = { contratos: "dashboard", presupuestos: "ptablero", marketing: "semana", equipo: "vendedores", catalogo: "catalogo" };
+const WS_HOME = Object.fromEntries(Object.entries(SUBNAV).map(([ws, vs]) => [ws, vs[0][0]]));
+const WS_ULTIMA = {};
+const SUBNAV_VISTAS = new Set(Object.values(SUBNAV).flat().map(([v]) => v));
 
 function router() {
-  const view = (location.hash.replace("#", "") || "dashboard").split("/");
+  const view = (location.hash.replace("#", "") || "inicio").split("/");
   const name = view[0];
   state.ws = VIEW_WS[name] || state.ws;
+  if (SUBNAV_VISTAS.has(name) && VIEW_WS[name]) WS_ULTIMA[VIEW_WS[name]] = name;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   // Las vistas nuevas (marketing, facturación) viven en módulos aparte y
   // crean su propia sección: así no hay que tocar index.html ni engordar más
@@ -182,11 +205,15 @@ function refrescarBotonTema() {
 function nuevoDesdeContexto() {
   // En el catálogo, "+ Nuevo" abre la carga rápida: es la que sirve desde el celular.
   if (state.ws === "catalogo") return go("catrapida");
-  return go(state.ws === "presupuestos" ? "presuform/new" : "form/new");
+  // Antes, fuera de Presupuestos todo caía en "nuevo contrato", incluso
+  // parado en el pipeline de propuestas o en Marketing.
+  const NUEVO = { tickets: "tkform/new", propuestas: "propform", presupuestos: "presuform/new",
+    contratos: "form/new", marketing: "leadform", equipo: "vndform" };
+  return go(NUEVO[state.ws] || "tkform/new");
 }
 
 function bindChrome() {
-  document.querySelectorAll("#wsSwitch button").forEach((b) => (b.onclick = () => { state.ws = b.dataset.ws; go(WS_HOME[state.ws]); }));
+  document.querySelectorAll("#wsSwitch button").forEach((b) => (b.onclick = () => { state.ws = b.dataset.ws; go(WS_ULTIMA[state.ws] || WS_HOME[state.ws]); }));
   document.getElementById("btnNuevo").onclick = nuevoDesdeContexto;
   document.getElementById("btnTema").onclick = alternarTema;
   refrescarBotonTema();

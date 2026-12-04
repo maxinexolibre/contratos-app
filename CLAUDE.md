@@ -26,15 +26,20 @@ contenidos de GitHub con un PAT por usuario guardado en `localStorage`.
 | Filtros, paginación, CSV, selector de país | `nucleo/tabla.js` | 2k |
 | Catálogo de partes/equipos: parts.json, importación, auditoría | `nucleo/catalogo.js` | 4k |
 | Importación de la planilla de presupuestos (Excel) | `nucleo/planilla.js` | 3k |
-| Padrón de clientes: grupos y sedes, parecidos, fusión | `nucleo/clientes.js` · `vistas/clientes.js` | 2k · 4k |
+| Padrón de clientes: grupos y sedes, parecidos, fusión, borrado (solo sin registros) | `nucleo/clientes.js` · `vistas/clientes.js` | 2k · 4k |
+| Autocompletar el cliente en cualquier formulario y precargar sus datos | `vistas/autocliente.js` (+ `fichasAutocompletar`/`buscarClientes` en `nucleo/clientes.js`) | 2k |
 | Estado global, constantes, fechas, migraciones | `app/base.js` | 4k |
 | API de GitHub, stores, persistencia, demo | `app/datos.js` | 4k |
-| Arranque, router, navegación, tema | `app/chrome.js` | 2k |
+| Arranque, router, áreas del menú y sub-menús, tema | `app/chrome.js` | 2k |
+| Tablero general (Inicio) y de Tickets, Propuestas, Equipo y Catálogo | `vistas/tableros-area.js` | 5k |
 | Pantallas de contratos | `app/contratos.js` | 17k |
 | Pantallas de tickets | `app/tickets.js` | 3k |
 | Pantallas de presupuestos | `app/presupuestos.js` | 9k |
 | Tableros, gráficos, reportes | `app/tableros.js` | 7k |
 | Propuestas, facturación, marketing, vendedores | `vistas/*.js` | 6–8k c/u |
+| Documento de la propuesta del SaaS Cryo | `propuesta-saas.js` | 4k |
+| Documento de la propuesta de venta con plan de pago | `propuesta-venta.js` | 4k |
+| Firma de Nexolibre en los documentos (CEO) | `firma.js` | 1k |
 | Catálogo: pantallas y publicación en nexolibre.com | `vistas/catalogo.js` | 9k |
 
 **Empezá por la tabla, no por una búsqueda.** El repo entero son ~176 mil
@@ -73,8 +78,30 @@ contrato que colgaba del presupuesto pasa a colgar de la propuesta.
 
 Tipos de presupuesto: **servicio** y **venta** (subtipo partes / intercambio /
 equipo). El SaaS de Gestión y Monitoreo Cryo **no se cotiza por presupuesto**:
-tiene documento propio. Como cobertura de un contrato sí existe
-(`saasMonitoreo` en `planes.js` y `contrato.js`) — son cosas distintas.
+se cotiza como **propuesta de tipo `monitoreo`** (`propuestas.tipo`), con
+documento propio (`propuesta-saas.js`, solo PDF): canon por equipo conectado,
+`economico.implementacion` (pago único por equipo; `null` = no se cotizó, 0 =
+sin cargo) y `economico.condicionesPrecio` (renglones de descuento). Al pasar a
+contrato queda con cobertura `{ saasMonitoreo: true }` y la implementación en
+las notas. Como cobertura de un contrato de mantenimiento también existe
+(`saasMonitoreo` en `planes.js` y `contrato.js`).
+
+La **venta de un equipo con plan de pago** (toma del usado, anticipo, cuotas
+sin interés, garantía) se negocia como **propuesta de tipo `venta`**, con
+documento propio (`propuesta-venta.js`, solo PDF): `economico.precio`,
+`tomaUsado {descripcion, valor}`, `anticipo`, `financiacion {cuotas, inicio}`,
+`garantiaMeses`, `incluye[]` y `beneficios[]`. El saldo financiado **no se
+guarda**: lo calcula `planPagoVenta()` (esquema.js) como precio − toma −
+anticipo, con los porcentajes. Aceptada, no va a contrato: "Generar
+presupuesto" crea el presupuesto de venta (subtipo equipo) con el plan como
+forma de pago (`propuestaId` ↔ `presupuestoId`) y, si hace falta, el ticket.
+La comisión se marca en ese presupuesto, no en la propuesta.
+
+Todo documento que firma Nexolibre (presupuesto, propuesta, contrato, en PDF y
+.docx) sale con la firma manuscrita de Gabriel V. Carmona, CEO, con nombre y
+cargo debajo: `firma.js` es el único lugar que lo define. La imagen vive en el
+repo **privado** (`data/v3/firma-nexolibre.png`) y no en este, que es público.
+En plantilla y sin conexión sale el bloque sin la imagen.
 
 El presupuesto lleva **Notas** (una por cada línea del campo) y un **Anexo I ·
 Garantía** de plazo configurable, 90 días por defecto, que se puede apagar por
@@ -88,8 +115,9 @@ presupuesto o reemplazar por un texto propio.
   lo usa, no `canonMensual`. Un ajuste de canon también ajusta los tramos en curso.
 - **Canon por equipo.** Se cotiza por equipo: `equipos[].canonMensual`. Si
   algún equipo lo tiene, el canon total (`economico.canonMensual`) es la suma
-  (`canonPorEquipos()`) y el campo total queda de solo lectura; si ninguno lo
-  tiene, el total se carga a mano como antes. La propuesta muestra el canon de
+  (`canonPorEquipos()`) y el campo total queda de solo lectura (con un solo
+  equipo sigue editable y se copia al equipo); si ninguno lo tiene, el total se
+  carga a mano como antes. La propuesta muestra el canon de
   cada equipo en la tabla y el contrato en cada ficha. Dar de baja un equipo
   con canon propone el total sin ese equipo.
 - **Bajas, pausas y reanudaciones de equipos** sin reescribir el contrato:

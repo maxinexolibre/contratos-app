@@ -283,8 +283,23 @@
       }
     }
 
+    // Una venta no tiene canon: tiene precio y un plan de pago que lo cubre.
+    if (nuevo.tipo === "venta") {
+      const plan = E.planPagoVenta(nuevo);
+      if (plan.precio > 0 && plan.excede > 0) {
+        fallar("NX-040", `La toma y el anticipo de la propuesta ${nuevo.numero} superan el precio`,
+          "El saldo a financiar no puede ser negativo: revisá el precio, la toma o el anticipo");
+      }
+      if (nuevo.estado !== "Borrador" && !(plan.precio > 0)) {
+        fallar("NX-040", `La propuesta ${nuevo.numero} no tiene precio cargado`,
+          "Una propuesta sin precio no se puede enviar");
+      }
+      if (nuevo.estado !== "Borrador" && plan.financiado > 0 && !plan.cuotas) {
+        fallar("NX-040", `La propuesta ${nuevo.numero} financia un saldo sin cuotas`,
+          "Cargá la cantidad de cuotas, o subí el anticipo hasta cubrir el precio");
+      }
     // Sin canon no hay nada que proponer.
-    if (nuevo.estado !== "Borrador" && !(nuevo.economico.canonMensual > 0)) {
+    } else if (nuevo.estado !== "Borrador" && !(nuevo.economico.canonMensual > 0)) {
       fallar("NX-040", `La propuesta ${nuevo.numero} no tiene canon cargado`,
         "Una propuesta sin precio no se puede enviar");
     }
@@ -298,6 +313,11 @@
       fallar("NX-070",
         `La propuesta ${nuevo.numero} ya generó el contrato ${anterior.contratoId}`,
         "Anulá el contrato antes de desvincularlo");
+    }
+    if (anterior?.presupuestoId && nuevo.presupuestoId !== anterior.presupuestoId) {
+      fallar("NX-070",
+        `La propuesta ${nuevo.numero} ya generó el presupuesto ${anterior.presupuestoId}`,
+        "Anulá el presupuesto antes de desvincularlo");
     }
     return true;
   }

@@ -178,8 +178,9 @@ function renderPTablero() {
     const n = state.presupuestos.filter((p) => String(p.fecha || "").slice(0, 7) === key).length;
     meses.push({ label: d.toLocaleDateString("es-AR", { month: "short" }), value: n, text: String(n) });
   }
-  // Tickets por estado
-  const tkItems = TK_ESTADOS.map((e) => ({ label: e.label, value: state.tickets.filter((t) => t.estado === e.id).length, text: String(state.tickets.filter((t) => t.estado === e.id).length) }));
+  // Presupuestos por estado. Antes este lugar lo ocupaban los tickets, que
+  // ahora tienen su área y su tablero.
+  const estItems = PRE_ESTADOS.map((e) => { const n = presus.filter((p) => p.estado === e.id).length; return { label: e.label, value: n, text: String(n) }; });
   el.innerHTML = `
     <div class="kicker">Presupuestos</div>
     <div class="page-head">
@@ -208,8 +209,8 @@ function renderPTablero() {
     <div class="dir-2col">
       <div class="card"><h3>Presupuestos por mes <span class="muted" style="font-weight:400">· últimos 6</span></h3>
         ${chartColumns(meses)}</div>
-      <div class="card"><h3>Tickets por estado</h3>
-        ${state.tickets.length ? chartColumns(tkItems) : `<p class="muted">Sin tickets todavía.</p>`}</div>
+      <div class="card"><h3>Presupuestos por estado</h3>
+        ${presus.length ? chartColumns(estItems) : `<p class="muted">Sin presupuestos todavía.</p>`}</div>
     </div>`;
 }
 
@@ -402,6 +403,8 @@ function imprimirReporte() {
 function openSetup() {
   document.getElementById("patInput").value = localStorage.getItem(LS.pat) || "";
   document.getElementById("userInput").value = state.user || "";
+  // Desconectar solo tiene sentido si hay un token guardado.
+  document.getElementById("setupDesconectar").style.display = localStorage.getItem(LS.pat) ? "" : "none";
   document.getElementById("setupOverlay").style.display = "flex";
 }
 function closeSetup() { document.getElementById("setupOverlay").style.display = "none"; }
@@ -431,7 +434,7 @@ function toast(msg, show = true, isErr = false) {
 // exponer handlers usados en HTML inline
 Object.assign(window, {
   avanzar, toggleSel, exportarCSV, exportarInforme, generarPDF, hacerFirme, addEquipo,
-  addRazon, aplicarPlanAForm, subirArchivo, quitarArchivo, resetDemo,
+  addRazon, aplicarPlanAForm, subirArchivo, quitarArchivo, desconectar,
   registrarAjuste, regularizarAjustes, calcAjuste, calcAjustePct,
   irPaginaPre, limpiarFiltroPre, irPaginaTk, limpiarFiltroTk, exportarTicketsCSV,
   elegirPais, porPaisActivo,

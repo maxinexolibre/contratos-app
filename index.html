@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Exo:wght@300;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=1600926-mwxujcc0" />
+  <link rel="stylesheet" href="styles.css?v=a801090-mx8dl95v" />
   <script>
     // Se aplica antes de pintar para que no haya un parpadeo de tema claro.
     (function () {
@@ -24,10 +24,13 @@
       <img class="brand-logo light-only" src="assets/nexolibre-logo.svg" alt="Nexolibre" />
       <img class="brand-logo dark-only" src="assets/nexolibre-logo-dark.svg" alt="Nexolibre" />
       <div class="ws-switch" id="wsSwitch" role="tablist" aria-label="Área de trabajo">
-        <button type="button" data-ws="contratos" role="tab">Contratos</button>
+        <button type="button" data-ws="inicio" role="tab">Inicio</button>
+        <button type="button" data-ws="tickets" role="tab">Tickets</button>
+        <button type="button" data-ws="propuestas" role="tab">Propuestas</button>
         <button type="button" data-ws="presupuestos" role="tab">Presupuestos</button>
-        <button type="button" data-ws="marketing" role="tab">Marketing</button>
+        <button type="button" data-ws="contratos" role="tab">Contratos</button>
         <button type="button" data-ws="equipo" role="tab">Equipo</button>
+        <button type="button" data-ws="marketing" role="tab">Marketing</button>
         <button type="button" data-ws="catalogo" role="tab">Catálogo</button>
       </div>
       <span class="spacer"></span>
@@ -97,7 +100,7 @@
         <input type="text" id="userInput" placeholder="maxi / gabriel / geraldine" />
       </div>
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:8px; flex-wrap:wrap">
-        <button class="btn ghost" onclick="resetDemo()" title="Descarta la copia local y vuelve a los datos de ejemplo">↻ Restablecer datos demo</button>
+        <button class="btn ghost" id="setupDesconectar" onclick="desconectar()" title="Olvida el token en este navegador. No borra ni cambia ningún dato">⏏ Desconectar</button>
         <span style="flex:1"></span>
         <button class="btn ghost" id="setupCancel">Cancelar</button>
         <button class="btn primary" id="setupSave">Conectar</button>
@@ -107,53 +110,58 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="config.js?v=1600926-mwxujcc0"></script>
+  <script src="config.js?v=a801090-mx8dl95v"></script>
   <!-- Núcleo v3: esquema, permisos, reglas, KPIs y almacén particionado.
        Se carga antes que todo lo demás y no altera el comportamiento actual:
        app.js sigue con su capa de datos hasta completar el pasaje. -->
-  <script src="nucleo/esquema.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/permisos.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/reglas.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/kpi.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/almacen.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/adaptador.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/cambio.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/comisiones.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/repositorio.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/tabla.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/catalogo.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/planilla.js?v=1600926-mwxujcc0"></script>
-  <script src="nucleo/clientes.js?v=1600926-mwxujcc0"></script>
-  <script src="brand.js?v=1600926-mwxujcc0"></script>
-  <script src="planes.js?v=1600926-mwxujcc0"></script>
-  <script src="propuesta.js?v=1600926-mwxujcc0"></script>
-  <script src="contrato.js?v=1600926-mwxujcc0"></script>
-  <script src="presupuesto.js?v=1600926-mwxujcc0"></script>
-  <script src="docgen.js?v=1600926-mwxujcc0"></script>
+  <script src="nucleo/esquema.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/permisos.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/reglas.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/kpi.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/almacen.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/adaptador.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/cambio.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/comisiones.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/repositorio.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/tabla.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/catalogo.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/planilla.js?v=a801090-mx8dl95v"></script>
+  <script src="nucleo/clientes.js?v=a801090-mx8dl95v"></script>
+  <script src="brand.js?v=a801090-mx8dl95v"></script>
+  <script src="firma.js?v=a801090-mx8dl95v"></script>
+  <script src="planes.js?v=a801090-mx8dl95v"></script>
+  <script src="propuesta.js?v=a801090-mx8dl95v"></script>
+  <script src="propuesta-saas.js?v=a801090-mx8dl95v"></script>
+  <script src="propuesta-venta.js?v=a801090-mx8dl95v"></script>
+  <script src="contrato.js?v=a801090-mx8dl95v"></script>
+  <script src="presupuesto.js?v=a801090-mx8dl95v"></script>
+  <script src="docgen.js?v=a801090-mx8dl95v"></script>
   <!-- Vistas del modelo v3. Se registran en NEXO_VISTAS y el router de app.js
        las toma de ahí, creando su sección al vuelo.
        Van ANTES de app.js: este arranca el router apenas carga, y si el
        registro todavía no existe la vista queda en blanco. Solo registran
        funciones al cargar; a persist(), toast() y go() las llaman después,
        cuando ya están declaradas. -->
-  <script src="vistas/facturacion.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/plantillas-email.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/marketing.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/vendedores.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/comisiones.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/visor.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/propuestas.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/catalogo.js?v=1600926-mwxujcc0"></script>
-  <script src="vistas/clientes.js?v=1600926-mwxujcc0"></script>
+  <script src="vistas/autocliente.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/facturacion.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/plantillas-email.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/marketing.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/vendedores.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/comisiones.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/visor.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/propuestas.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/catalogo.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/clientes.js?v=a801090-mx8dl95v"></script>
+  <script src="vistas/tableros-area.js?v=a801090-mx8dl95v"></script>
   <!-- Aplicación, dividida por dominio. El orden importa: comparten el
        ámbito global y las constantes declaradas antes se ven después.
        tableros.js va último porque arranca la aplicación. -->
-  <script src="app/base.js?v=1600926-mwxujcc0"></script>
-  <script src="app/datos.js?v=1600926-mwxujcc0"></script>
-  <script src="app/chrome.js?v=1600926-mwxujcc0"></script>
-  <script src="app/contratos.js?v=1600926-mwxujcc0"></script>
-  <script src="app/tickets.js?v=1600926-mwxujcc0"></script>
-  <script src="app/presupuestos.js?v=1600926-mwxujcc0"></script>
-  <script src="app/tableros.js?v=1600926-mwxujcc0"></script>
+  <script src="app/base.js?v=a801090-mx8dl95v"></script>
+  <script src="app/datos.js?v=a801090-mx8dl95v"></script>
+  <script src="app/chrome.js?v=a801090-mx8dl95v"></script>
+  <script src="app/contratos.js?v=a801090-mx8dl95v"></script>
+  <script src="app/tickets.js?v=a801090-mx8dl95v"></script>
+  <script src="app/presupuestos.js?v=a801090-mx8dl95v"></script>
+  <script src="app/tableros.js?v=a801090-mx8dl95v"></script>
 </body>
 </html>
