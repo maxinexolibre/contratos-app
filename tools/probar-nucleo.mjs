@@ -2640,6 +2640,36 @@ prueba("deshacer ajuste · si el canon cambió después, no se deshace", () => {
   igual(E.ajusteDeshacible(c).ok, false);
 });
 
+// ---------------------------------------------------------------------------
+// Renglón de ítems del presupuesto (presupuesto.js, fuera del núcleo).
+// La migración pasó "partes" a "venta" + subtipo y el formulario siguió
+// preguntando por tipo === "partes": el precio con intercambio se borraba al
+// guardar (auditoría 2026-12-04). formaItems es lo que ahora decide el renglón.
+// ---------------------------------------------------------------------------
+const ctxPresu = { window: {} };
+vm.createContext(ctxPresu);
+vm.runInContext(readFileSync(resolve(RAIZ, "presupuesto.js"), "utf8"), ctxPresu, { filename: "presupuesto.js" });
+const PRESU = ctxPresu.window.NEXO_PRESUPUESTO;
+
+prueba("presupuesto · venta de partes e intercambio llevan el renglón con intercambio", () => {
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "intercambio" }), "partes");
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "partes" }), "partes");
+  igual(PRESU.formaItems({ tipo: "partes" }), "partes");
+});
+
+prueba("presupuesto · venta de equipo lleva categoría; servicio y venta sin subtipo, el genérico", () => {
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "equipo" }), "equipos");
+  igual(PRESU.formaItems({ tipo: "equipos" }), "equipos");
+  igual(PRESU.formaItems({ tipo: "servicio" }), "servicio");
+  igual(PRESU.formaItems({ tipo: "venta", subtipo: "" }), "servicio");
+});
+
+prueba("presupuesto · el precio con intercambio rige si está marcado (US$ 22.900, no 34.000)", () => {
+  const p = { tipo: "venta", subtipo: "intercambio", economico: { moneda: "USD", ivaPct: 21 },
+    items: [{ detalle: "Bobina ficticia", cantidad: 1, unitario: 34000, unitarioIntercambio: 22900, intercambio: true }] };
+  igual(PRESU.calcPresupuesto(p).netoUnaVez, 22900);
+});
+
 // ===========================================================================
 
 console.log(`\n  ${pasadas} pasadas · ${fallidas} fallidas\n`);

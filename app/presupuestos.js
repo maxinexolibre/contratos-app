@@ -369,6 +369,9 @@ function renderPresuForm(id, ticketId) {
   const form = document.getElementById("pform");
   form.onsubmit = (e) => { e.preventDefault(); guardarPresu(isNew, id); };
   form.querySelector('[data-path="tipo"]').onchange = onTipoPresuChange;
+  // El subtipo decide el renglón (partes con intercambio, equipo con
+  // categoría): cambiarlo también re-dibuja los ítems.
+  form.querySelector('[data-path="subtipo"]').onchange = onTipoPresuChange;
   form.addEventListener("input", refrescarTotalesPresu);
   conectarSelectorTicket("preTicket", form.querySelector('[data-path="cliente.nombreComercial"]'), "preTicketAviso", sinTicket);
   actualizarTipoHint();
@@ -377,7 +380,8 @@ function renderPresuForm(id, ticketId) {
 // Sección de ítems (depende del tipo). Se re-renderiza al cambiar el tipo.
 function renderPresuItemsSection() {
   const p = window._draftPre;
-  const tipo = p.tipo;
+  // La forma sale de tipo + subtipo, no del tipo solo: ver formaItems().
+  const tipo = NEXO_PRESUPUESTO.formaItems(p);
   const itemsLegend = tipo === "partes" ? "Partes a cotizar" : tipo === "equipos" ? "Equipo y conceptos" : "Ítems / servicios";
   const g = p.garantia || {};
   return `
@@ -438,9 +442,11 @@ function leerItemsPresu() {
     p.garantia[k] = f.type === "checkbox" ? f.checked : f.type === "number" ? (f.value === "" ? "" : Number(f.value)) : f.value;
   });
 }
-function onTipoPresuChange(e) {
+function onTipoPresuChange() {
   leerItemsPresu();
-  window._draftPre.tipo = e.target.value;
+  const form = document.getElementById("pform");
+  window._draftPre.tipo = form.querySelector('[data-path="tipo"]').value;
+  window._draftPre.subtipo = form.querySelector('[data-path="subtipo"]').value;
   document.getElementById("itemsSection").innerHTML = renderPresuItemsSection();
   actualizarTipoHint();
   refrescarTotalesPresu();
@@ -484,6 +490,13 @@ async function guardarPresu(isNew, id) {
     setPath(p, f.dataset.path, v);
   });
   leerItemsPresu();
+  // Un cambio de estado desde el formulario pasa por el mismo camino que los
+  // botones: validación de las reglas, "¿Lleva comisión?" al enviar, ticket
+  // ganado al aprobar. Antes se guardaba directo y un borrador quedaba
+  // Aprobado sin comisión marcada y con el ticket sin ganar (auditoría
+  // 2026-12-04). Acá se guarda lo demás con el estado anterior.
+  const estadoPedido = !isNew && prev !== p.estado ? p.estado : null;
+  if (estadoPedido) p.estado = prev;
   // razones sociales
   p.cliente.razonesSociales = [...document.querySelectorAll("#preRazones .rs-row")].map((row) => {
     const o = {};
@@ -522,6 +535,7 @@ async function guardarPresu(isNew, id) {
     go("presudetalle/" + p.id);
     if (isNew) { toast("Creado ✓ — generando .docx…"); setTimeout(() => generarPresupuestoDocx(p.id), 400); }
     else toast("Guardado ✓");
+    if (estadoPedido) await cambiarEstadoPresu(p.id, estadoPedido);
   } catch (e) { toast("Error: " + e.message, true, true); }
 }
 // Impresión del presupuesto (misma línea que el contrato)

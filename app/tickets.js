@@ -369,11 +369,16 @@ async function guardarTicket(isNew, id) {
     Object.assign(t.cliente, { razonesSociales: [], localidad: "", provincia: "" });
   }
   delete t.cliente._autocompletado;
-  if (!isNew && prev !== t.estado) t.historial.push({ estado: t.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
+  // El estado cambia por el mismo camino que los botones, con las reglas:
+  // antes, desde acá un ticket Perdido pasaba a Ganado sin presupuesto
+  // aprobado (auditoría 2026-12-04). Lo demás se guarda con el estado anterior.
+  const estadoPedido = !isNew && prev !== t.estado ? t.estado : null;
+  if (estadoPedido) t.estado = prev;
   if (isNew) state.tickets.push(t);
   else { const i = state.tickets.findIndex((x) => x.id === id); state.tickets[i] = t; }
   try { await persist(`${isNew ? "Alta" : "Edición"} ticket ${t.numero} · ${t.cliente.nombreComercial}`, "tickets", t); go("tkdetalle/" + t.id); toast(isNew ? "Ticket creado ✓" : "Guardado ✓"); }
-  catch (e) { toast("Error: " + e.message, true, true); }
+  catch (e) { toast("Error: " + e.message, true, true); return; }
+  if (estadoPedido) await cambiarEstadoTicket(t.id, estadoPedido);
 }
 
 // ============================================================

@@ -55,9 +55,23 @@ function calcPresupuesto(p) {
   };
 }
 
-// Anchos de columna de la tabla de ítems, según tipo. Suman 100.
-function columnasItems(tipo, plantilla) {
-  if (tipo === "partes") return [
+// Qué renglón lleva cada ítem: "partes" (con precio de lista y con
+// intercambio), "equipos" (con categoría) o "servicio" (el genérico).
+// Los tipos viejos "partes" y "equipos" se migraron a "venta" + subtipo
+// (migrarPresupuesto, app/base.js), pero el formulario y el documento seguían
+// preguntando por tipo === "partes": el precio con intercambio dejó de verse y,
+// al guardar, se borraba. Auditoría del 2026-12-04: una bobina cotizada a
+// US$ 22.900 con intercambio volvió a US$ 34.000 de lista solo por editarla.
+function formaItems(p) {
+  const t = p?.tipo, s = p?.subtipo;
+  if (t === "partes" || (t === "venta" && (s === "partes" || s === "intercambio"))) return "partes";
+  if (t === "equipos" || (t === "venta" && s === "equipo")) return "equipos";
+  return "servicio";
+}
+
+// Anchos de columna de la tabla de ítems, según la forma. Suman 100.
+function columnasItems(forma, plantilla) {
+  if (forma === "partes") return [
     { t: "Detalle", w: 32 }, { t: "SKU", w: 12 }, { t: "Cant.", w: 8, num: true },
     { t: "P. lista", w: 16, num: true }, { t: "P. c/ intercambio", w: 16, num: true }, { t: "Total", w: 16, num: true },
   ];
@@ -111,16 +125,17 @@ function construirPresupuesto(p, opts = {}) {
   };
   // La venta de un equipo completo se guarda como tipo "venta" con subtipo
   // "equipo": sin mirar el subtipo salía con el texto de servicios técnicos.
-  const esEquipo = tipo === "equipos" || (tipo === "venta" && p.subtipo === "equipo");
-  const intro = (esEquipo ? introPorTipo.equipos : introPorTipo[tipo]) || introPorTipo.servicio;
+  const forma = formaItems(p);
+  const esEquipo = forma === "equipos";
+  const intro = introPorTipo[forma] || introPorTipo.servicio;
 
   // ---------- Tabla de ítems ----------
-  const cols = columnasItems(tipo, plantilla);
+  const cols = columnasItems(forma, plantilla);
   const itemRows = (p.items || []).map((it) => {
     const cant = Number(it.cantidad) || 0;
     const efe = unitarioEfectivo(it);
     const total = cant * efe;
-    if (tipo === "partes") {
+    if (forma === "partes") {
       return [
         { t: esc(it.detalle) || (plantilla ? "[detalle]" : "—") },
         { t: esc(it.sku) || "—" },
@@ -191,7 +206,7 @@ function construirPresupuesto(p, opts = {}) {
   const gar = p.garantia || {};
   // El default vive en el esquema; acá solo se decide si el anexo se imprime.
   const aplicaGar = gar.aplica === undefined
-    ? (tipo === "servicio" || tipo === "partes" || tipo === "equipos")
+    ? (tipo === "servicio" || forma !== "servicio")
     : !!gar.aplica;
   let garantia = null;
   if (aplicaGar) {
@@ -231,4 +246,4 @@ function construirPresupuesto(p, opts = {}) {
   };
 }
 
-window.NEXO_PRESUPUESTO = { construirPresupuesto, calcPresupuesto, unitarioEfectivo };
+window.NEXO_PRESUPUESTO = { construirPresupuesto, calcPresupuesto, unitarioEfectivo, formaItems };
