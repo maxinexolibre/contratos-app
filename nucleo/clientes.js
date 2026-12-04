@@ -106,8 +106,7 @@
    */
   function planFusion(origen, destino, estado = {}) {
     if (!origen || !destino || origen.id === destino.id) throw new Error("Elegí dos clientes distintos");
-    const claves = new Set([origen.nombreComercial, origen.razonSocial, ...(origen.alias || [])]
-      .filter(Boolean).map(clave));
+    const claves = clavesDe(origen);
     const nuevoDestino = E.ENTIDADES.clientes.normalizar({
       ...destino,
       alias: [...new Set([...(destino.alias || []), origen.nombreComercial, origen.razonSocial, ...(origen.alias || [])]
@@ -252,6 +251,57 @@
     return out.slice(0, limite).map(({ ficha, coincide }) => ({ ficha, coincide }));
   }
 
-  global.NEXO_CLIENTES = { agrupar, nombresDeGrupo, nombreGrupo, parecidos, planFusion, similitud,
-    fichasAutocompletar, buscarClientes };
+  /** Todos los nombres con los que un registro en forma vieja puede apuntar al cliente. */
+  const clavesDe = (c) => new Set([c.nombreComercial, c.razonSocial, ...(c.alias || [])].filter(Boolean).map(clave));
+
+  // Dónde puede colgar un cliente. Los de forma vieja lo nombran; los nativos
+  // llevan su id. La clave es la del estado de la app (los contratos están en `data`).
+  const POR_NOMBRE = { tickets: "tickets", presupuestos: "presupuestos", data: "contratos" };
+  const POR_ID = ["propuestas", "leads", "marcasComision", "comisiones"];
+
+  /**
+   * Qué registros cuelgan de un cliente: { cuenta: {store: n}, total, ejemplos: {store: [id|numero]} }.
+   * Mira el nombre, la razón social y los alias, igual que la fusión.
+   */
+  function vinculos(cliente, estado = {}) {
+    const claves = clavesDe(cliente);
+    const cuenta = {}, ejemplos = {};
+    const anotar = (store, regs) => {
+      if (!regs.length) return;
+      cuenta[store] = regs.length;
+      ejemplos[store] = regs.slice(0, 5).map((r) => r.numero || r.id);
+    };
+    for (const [k, store] of Object.entries(POR_NOMBRE)) {
+      anotar(store, (estado[k] || []).filter((r) => claves.has(clave(r.cliente?.nombreComercial))));
+    }
+    for (const store of POR_ID) anotar(store, (estado[store] || []).filter((r) => r.clienteId === cliente.id));
+    const total = Object.values(cuenta).reduce((a, b) => a + b, 0);
+    return { cuenta, total, ejemplos };
+  }
+
+  /**
+   * ¿Se puede borrar este cliente? Solo si no tiene nada colgado.
+   *
+   * No hay borrado "en cascada" ni "dejando huérfanos" a propósito: los
+   * presupuestos, tickets y contratos guardan el cliente por nombre, y al
+   * volver a guardarse cualquiera de ellos el repositorio da de alta otra vez
+   * a un cliente que no encuentra (`_asegurarCliente`). Borrarlo con registros
+   * vivos lo haría reaparecer solo, y las propuestas que lo tenían por id
+   * quedarían sin dueño. Si es un duplicado, lo que corresponde es unificar.
+   */
+  function planBorrado(cliente, estado = {}) {
+    if (!cliente?.id) throw new Error("Falta el cliente");
+    const v = vinculos(cliente, estado);
+    return { quitar: cliente.id, ...v, puede: v.total === 0 };
+  }
+
+  /**
+   * La confirmación escrita: el nombre tal cual, sin importar mayúsculas,
+   * tildes ni espacios de más. Un clic de más no alcanza para borrar.
+   */
+  const confirmaNombre = (cliente, escrito) =>
+    !!clave(escrito) && clave(escrito) === clave(cliente?.nombreComercial);
+
+  global.NEXO_CLIENTES = { agrupar, nombresDeGrupo, nombreGrupo, parecidos, planFusion, planBorrado, vinculos,
+    confirmaNombre, similitud, fichasAutocompletar, buscarClientes };
 })(typeof window !== "undefined" ? window : globalThis);
