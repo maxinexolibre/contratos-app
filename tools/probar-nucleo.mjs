@@ -1400,6 +1400,39 @@ prueba("clientes: grupos, parecidos y fusión (datos ficticios)", () => {
   cierto(fallo, "no se fusiona un cliente consigo mismo");
 });
 
+prueba("clientes: solo se borra uno sin nada colgado (datos ficticios)", () => {
+  const CL = contexto.NEXO_CLIENTES;
+  const cli = (id, nombreComercial, extra = {}) => E.ENTIDADES.clientes.normalizar({ id, nombreComercial, ...extra });
+  const suelto = cli("cli_s", "Consultorio Inventado");
+  const conAlias = cli("cli_x", "Diagnóstico Ficticio", { alias: ["Diagnostico Ficticio", "Ficticio SRL"] });
+  const conProp = cli("cli_p", "Clínica Supuesta");
+  const estado = {
+    presupuestos: [{ id: "p1", numero: "P2026-001", cliente: { nombreComercial: "ficticio srl" } }],
+    tickets: [], data: [],
+    propuestas: [{ id: "pr1", numero: "PR-1", clienteId: "cli_p" }],
+    marcasComision: [{ id: "m1", clienteId: "cli_p" }],
+  };
+
+  const libre = CL.planBorrado(suelto, estado);
+  cierto(libre.puede, "sin registros se puede");
+  igual(libre.total, 0);
+  igual(libre.quitar, "cli_s");
+
+  const porAlias = CL.planBorrado(conAlias, estado);
+  cierto(!porAlias.puede, "un presupuesto con un alias lo bloquea: al guardarse lo volvería a crear");
+  igual(porAlias.cuenta, { presupuestos: 1 });
+  igual(porAlias.ejemplos.presupuestos, ["P2026-001"]);
+
+  const porId = CL.planBorrado(conProp, estado);
+  cierto(!porId.puede, "una propuesta por id lo bloquea");
+  igual(porId.cuenta, { propuestas: 1, marcasComision: 1 });
+
+  cierto(CL.confirmaNombre(suelto, "  consultorio  inventado "), "mayúsculas y espacios no importan");
+  cierto(!CL.confirmaNombre(suelto, "Consultorio"), "medio nombre no alcanza");
+  cierto(!CL.confirmaNombre(suelto, ""), "vacío no confirma");
+  cierto(!CL.confirmaNombre(cli("cli_v", ""), ""), "un cliente sin nombre no se confirma con vacío");
+});
+
 prueba("ticket: ida y vuelta estable", () => {
   const clientes = AD.clientesDesde({ tickets: [ticketViejo()] });
   const idx = AD.indiceClientes(clientes);

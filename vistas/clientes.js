@@ -16,6 +16,8 @@
 
   const E = global.NEXO_ESQUEMA;
   const CL = global.NEXO_CLIENTES;
+  const P = global.NEXO_PERMISOS;
+  const puedeBorrar = () => !global.state?.soloLectura && !!P?.puede(global.state?.rol || "admin", "clientes", "borrar");
 
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -229,7 +231,134 @@
       <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:12px">
         <a class="btn ghost" href="#clientes">Cancelar</a>
         <button class="btn primary" onclick="guardarCliente(${c ? `'${esc(c.id)}'` : "null"})">Guardar</button>
-      </div></div>`;
+      </div></div>
+      ${c && puedeBorrar() ? `<div class="card" style="margin-top:28px; border:1px solid var(--danger)">
+        <h3 style="margin-top:0; color:var(--danger)">Eliminar cliente</h3>
+        <p class="muted" style="margin-top:0">Lo saca del padrón para siempre. Solo se puede si no tiene tickets,
+        presupuestos, propuestas, contratos ni comisiones: si es un duplicado de otro, conviene <b>unificarlo</b>.</p>
+        <button class="btn danger" onclick="pedirBorrarCliente('${esc(c.id)}')">Eliminar cliente…</button>
+      </div>` : ""}`;
+  }
+
+  // ==========================================================================
+  // Eliminar
+  // ==========================================================================
+
+  const NOMBRE_STORE = {
+    tickets: "ticket(s)", presupuestos: "presupuesto(s)", contratos: "contrato(s)", propuestas: "propuesta(s)",
+    leads: "lead(s)", marcasComision: "marca(s) de comisión", comisiones: "comisión(es)",
+  };
+
+  function cerrarBorrado() { document.getElementById("ovBorrarCli")?.remove(); }
+
+  /**
+   * Abre el cuadro de borrado. Es un modal aparte, no un confirm(): para
+   * borrar hay que escribir el nombre del cliente, así un clic o un Enter de
+   * más no alcanza. Antes de decidir carga la historia completa: los
+   * presupuestos y tickets viejos no están en memoria y un cliente "sin nada"
+   * podía tener trabajos de hace dos años.
+   */
+  async function pedirBorrarCliente(id) {
+    const c = porId(id);
+    if (!c || !puedeBorrar()) return;
+    cerrarBorrado();
+    const ov = document.createElement("div");
+    ov.className = "overlay";
+    ov.id = "ovBorrarCli";
+    ov.innerHTML = `<div class="modal"><div class="kicker">Eliminar cliente</div>
+      <h2>${esc(c.nombreComercial)}</h2><p class="muted">Revisando todo lo que cuelga de este cliente…</p></div>`;
+    ov.onclick = (e) => { if (e.target === ov) cerrarBorrado(); };
+    ov.onkeydown = (e) => { if (e.key === "Escape") cerrarBorrado(); };
+    document.body.appendChild(ov);
+
+    try {
+      await global.asegurarHistorico?.();
+    } catch (e) {
+      ov.querySelector(".modal").innerHTML = `<div class="kicker">Eliminar cliente</div>
+        <h2>${esc(c.nombreComercial)}</h2>
+        <p>No se pudo cargar la historia completa (${esc(e.message)}), así que no se puede saber si tiene registros viejos.
+        No se borra nada.</p>
+        <div style="display:flex; justify-content:flex-end; margin-top:12px"><button class="btn" id="cbCerrar">Cerrar</button></div>`;
+      ov.querySelector("#cbCerrar").onclick = cerrarBorrado;
+      return;
+    }
+    if (!document.body.contains(ov)) return; // lo cerraron mientras cargaba
+
+    const plan = CL.planBorrado(c, global.state);
+    const m = ov.querySelector(".modal");
+    if (!plan.puede) {
+      const otros = clientes().filter((x) => x.id !== c.id)
+        .sort((a, b) => a.nombreComercial.localeCompare(b.nombreComercial, "es"));
+      m.innerHTML = `<div class="kicker">Eliminar cliente</div>
+        <h2>${esc(c.nombreComercial)} no se puede eliminar</h2>
+        <p>Tiene registros a su nombre. Si se borrara, esos registros quedarían sin cliente y la app lo volvería a crear
+        sola la próxima vez que se guarde uno de ellos.</p>
+        <ul>${Object.entries(plan.cuenta).map(([k, n]) => `<li><b>${n}</b> ${NOMBRE_STORE[k] || k}
+          <span class="muted">· ${esc(plan.ejemplos[k].join(", "))}${n > plan.ejemplos[k].length ? "…" : ""}</span></li>`).join("")}</ul>
+        <p class="muted">Si es el mismo cliente que otro (un duplicado o un nombre mal escrito), unificalo: todo lo suyo pasa
+        al otro y este nombre queda como alias.</p>
+        <div class="field"><label for="cbDestino">Unificar en</label>
+          <select id="cbDestino"><option value="">Elegí el cliente que queda…</option>${otros.map((x) =>
+            `<option value="${esc(x.id)}">${esc(x.nombreComercial)}${x.localidad ? ` · ${esc(x.localidad)}` : ""}</option>`).join("")}</select></div>
+        <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:12px">
+          <button class="btn ghost" id="cbCerrar">Cerrar</button>
+          <button class="btn" id="cbUnificar" disabled>Unificar…</button></div>`;
+      const sel = m.querySelector("#cbDestino"), btn = m.querySelector("#cbUnificar");
+      sel.onchange = () => { btn.disabled = !sel.value; };
+      btn.onclick = async () => {
+        if (!sel.value) return;
+        cerrarBorrado();
+        // unificarClientes pide su propia confirmación con el detalle de lo que se mueve.
+        await unificarClientes(c.id, sel.value);
+        if (!porId(c.id)) global.go("clientes");
+      };
+      m.querySelector("#cbCerrar").onclick = cerrarBorrado;
+      m.querySelector("#cbCerrar").focus();
+      return;
+    }
+
+    m.innerHTML = `<div class="kicker">Eliminar cliente</div>
+      <h2>¿Eliminar ${esc(c.nombreComercial)}?</h2>
+      <p>No tiene tickets, presupuestos, propuestas, contratos ni comisiones. Se saca del padrón
+      ${c.grupo ? `(y deja de ser sede del grupo ${esc(c.grupo)}) ` : ""}y <b>no se puede deshacer</b> desde la app.</p>
+      <div class="field"><label for="cbNombre">Para confirmar, escribí <b>${esc(c.nombreComercial)}</b></label>
+        <input id="cbNombre" autocomplete="off" spellcheck="false" /></div>
+      <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:12px">
+        <button class="btn ghost" id="cbCerrar">Cancelar</button>
+        <button class="btn danger" id="cbBorrar" disabled>Eliminar definitivamente</button></div>`;
+    const inp = m.querySelector("#cbNombre"), btn = m.querySelector("#cbBorrar");
+    inp.oninput = () => { btn.disabled = !CL.confirmaNombre(c, inp.value); };
+    // Enter en el campo no borra: hay que ir al botón a propósito.
+    inp.onkeydown = (e) => { if (e.key === "Enter") e.preventDefault(); };
+    m.querySelector("#cbCerrar").onclick = cerrarBorrado;
+    btn.onclick = () => borrarCliente(c.id, inp.value);
+    inp.focus();
+  }
+
+  async function borrarCliente(id, escrito) {
+    const c = porId(id);
+    if (!c || !puedeBorrar() || !CL.confirmaNombre(c, escrito)) return;
+    // Se vuelve a mirar justo antes de borrar: alguien pudo cargarle algo
+    // mientras el cuadro estaba abierto.
+    const plan = CL.planBorrado(c, global.state);
+    if (!plan.puede) { global.toast("Ahora tiene registros a su nombre: no se borra", true, true); cerrarBorrado(); return; }
+    const btn = document.getElementById("cbBorrar");
+    if (btn) { btn.disabled = true; btn.textContent = "Eliminando…"; }
+    const lista = clientes();
+    const i = lista.findIndex((x) => x.id === id);
+    try {
+      if (i >= 0) lista.splice(i, 1);
+      await global.eliminarRegistros("clientes", [id], `Elimina cliente ${c.nombreComercial}`);
+    } catch (e) {
+      // No se pudo escribir: vuelve al padrón para que la pantalla no mienta.
+      if (i >= 0 && !porId(id)) lista.splice(i, 0, c);
+      global.toast(`No se pudo eliminar: ${e.message}`, true, true);
+      cerrarBorrado();
+      return;
+    }
+    cerrarBorrado();
+    global.toast(`Cliente ${c.nombreComercial} eliminado`);
+    global.go("clientes");
   }
 
   async function guardarCliente(id) {
@@ -269,5 +398,5 @@
     clientes: renderClientes,
     cliform: () => renderClienteForm((location.hash.split("/")[1]) || "new"),
   });
-  Object.assign(global, { unificarClientes, agruparClientes, descartarPar, guardarCliente });
+  Object.assign(global, { unificarClientes, agruparClientes, descartarPar, guardarCliente, pedirBorrarCliente });
 })(window);
