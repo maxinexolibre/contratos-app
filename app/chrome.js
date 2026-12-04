@@ -41,12 +41,20 @@ function loadDemo() {
   }
   localStorage.setItem(LS.demoVer, DEMO_VERSION);
 }
-function resetDemo() {
-  [LS.demo, LS.demoPresu, LS.demoTickets, LS.demoVer].forEach((k) => localStorage.removeItem(k));
+// Cierra la sesión en este navegador: olvida el token y pasa a la vista de
+// ejemplo. No toca ningún dato, ni del repo ni de la copia demo guardada.
+// Antes había acá un "Restablecer datos demo" que pasaba a los datos de
+// ejemplo sin olvidar el token: se apretó creyendo que desconectaba, la
+// pantalla quedó con datos ficticios y pareció que se había borrado todo.
+function desconectar() {
+  localStorage.removeItem(LS.pat);
+  repo = null;
+  state.soloLectura = false;
   loadDemo();
-  toast("Datos demo restablecidos");
   closeSetup();
+  refreshWho();
   router();
+  toast("Sesión cerrada en este navegador. Tus datos siguen en el repositorio.");
 }
 function refreshWho() {
   const el = document.getElementById("who");
