@@ -403,6 +403,8 @@ function imprimirReporte() {
 function openSetup() {
   document.getElementById("patInput").value = localStorage.getItem(LS.pat) || "";
   document.getElementById("userInput").value = state.user || "";
+  // Desconectar solo tiene sentido si hay un token guardado.
+  document.getElementById("setupDesconectar").style.display = localStorage.getItem(LS.pat) ? "" : "none";
   document.getElementById("setupOverlay").style.display = "flex";
 }
 function closeSetup() { document.getElementById("setupOverlay").style.display = "none"; }
@@ -432,7 +434,7 @@ function toast(msg, show = true, isErr = false) {
 // exponer handlers usados en HTML inline
 Object.assign(window, {
   avanzar, toggleSel, exportarCSV, exportarInforme, generarPDF, hacerFirme, addEquipo,
-  addRazon, aplicarPlanAForm, subirArchivo, quitarArchivo, resetDemo,
+  addRazon, aplicarPlanAForm, subirArchivo, quitarArchivo, desconectar,
   registrarAjuste, regularizarAjustes, calcAjuste, calcAjustePct,
   irPaginaPre, limpiarFiltroPre, irPaginaTk, limpiarFiltroTk, exportarTicketsCSV,
   elegirPais, porPaisActivo,
