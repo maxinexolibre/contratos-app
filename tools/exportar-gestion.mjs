@@ -72,6 +72,7 @@ const b = (v) => (v ? "true" : "false");
 const j = (v) => `${q(JSON.stringify(v ?? null))}::jsonb`;
 const d = (v) => (v ? `${q(v)}::date` : "null::date");
 const NU = "null::uuid";
+const ta = (v) => `${q('{' + (v || []).map((x) => '"' + String(x).replace(/["\\]/g, "\\$&") + '"').join(",") + '}')}::text[]`;
 
 const EMPRESA = { AR: "grupo-nexo", CL: "nexolibre-chile", CO: "nexolibre-colombia", UY: "nexolibre-uruguay", US: "mitlabs" };
 const empresa = (pais) => `(select id from public.empresas where slug = ${q(EMPRESA[pais] || EMPRESA.AR)})`;
@@ -305,7 +306,14 @@ parte("05_propuestas", "propuestas y equipos", D.propuestas.map((p) => upsert("p
   vigencia_meses: n(p.vigenciaPropuesta.meses), inicio_estimado: d(p.vigenciaPropuesta.inicioEstimado),
   esquema_anterior: b(p.esquemaAnterior), notas: q(p.notas), historial_estados: j(p.historialEstados),
   version: n(p.version), versiones: j(p.versiones),
-}) + `delete from public.propuesta_equipos e using public.propuestas p
+  tipo: q(p.tipo), presupuesto_id: presuRef(p.presupuestoId),
+  implementacion: n(p.economico.implementacion), condiciones_precio: ta(p.economico.condicionesPrecio),
+  precio: n(p.economico.precio), toma_usado: p.economico.tomaUsado ? j(p.economico.tomaUsado) : "null::jsonb",
+  anticipo: n(p.economico.anticipo), financiacion: j(p.economico.financiacion || { cuotas: 0, inicio: "" }),
+  garantia_meses: n(p.economico.garantiaMeses), incluye: ta(p.economico.incluye), beneficios: ta(p.economico.beneficios),
+}) + `${p.presupuestoId ? `update public.presupuestos set propuesta_id = (select id from public.propuestas where legado_id = ${q(p.id)})
+ where id = ${presuRef(p.presupuestoId)};
+` : ""}delete from public.propuesta_equipos e using public.propuestas p
  where e.propuesta_id = p.id and p.legado_id = ${q(p.id)};
 ${p.equipos.length ? `insert into public.propuesta_equipos (empresa_id, propuesta_id, descripcion, detalle, canon_mensual, ingreso, garantia_hasta)
 select p.empresa_id, p.id, x.descripcion, x.detalle, x.canon, x.ingreso, x.garantia

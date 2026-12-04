@@ -4,6 +4,16 @@ Análisis hecho el 20/11/2026 contra `main` (5a33aef) y el documento
 "Requisitos para migrar una app a Nexolibre Gestión". Sin acceso todavía al
 repo del sistema: todo lo que dice "a confirmar" depende de ver su esquema real.
 
+## Estado al 04/12/2026
+
+La app quedó congelada (último cambio, PR 40). Lo que entró desde el 01/12
+—tipo de propuesta, venta con plan de pago, monitoreo, vínculo propuesta ↔
+presupuesto— tiene destino en `mapeo.json`, migración propia (la 12, en la
+carpeta del proyecto) y lugar en `tools/exportar-gestion.mjs`. La importación
+se probó dos veces seguidas contra una copia simulada de Gestión. El resto del
+plan lo lleva Gestión por etapas: corte de datos, padrón único de clientes,
+capa de datos, navegación y superposiciones (tickets, facturación).
+
 ## Estado al 25/11/2026
 
 Gestión respondió las 10 preguntas y pasó el esquema sin datos de las tablas que
