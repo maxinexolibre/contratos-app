@@ -1004,7 +1004,7 @@ function renderForm(id) {
         <button type="submit" class="btn primary">${isNew ? "Crear" : "Guardar"}</button>
       </div>
     </form>`;
-  document.getElementById("cform").onsubmit = (e) => { e.preventDefault(); guardarForm(isNew); };
+  document.getElementById("cform").onsubmit = (e) => { e.preventDefault(); guardarFormUnaVez(isNew); };
   // Un contrato cargado a mano no crea ticket (suele ser uno ya firmado),
   // pero sí sugiere los pedidos abiertos de ese cliente que nadie respondió.
   conectarSelectorTicket("ctrTicket", document.querySelector('#cform [data-path="cliente.nombreComercial"]'), "ctrTicketAviso", "— sin ticket —");
@@ -1400,7 +1400,7 @@ async function guardarForm(isNew) {
     c.historialEstados.push({ estado: c.estado, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   }
   c.ticketId = c.ticketId || null;
-  if (isNew) state.data.push(c);
+  if (isNew) NEXO_ENVIO.altaPorId(state.data, c);
   else { const i = state.data.findIndex((x) => x.id === state.editId); state.data[i] = c; }
   try {
     await persist(`${isNew ? "Alta" : "Edición"} ${c.numero} · ${nombreCliente(c)}`);
@@ -1415,6 +1415,7 @@ async function guardarForm(isNew) {
     }
   } catch (e) { toast("Error: " + e.message, true, true); }
 }
+const guardarFormUnaVez = enviarUnaVez("#cform", guardarForm);
 
 // ============================================================
 //  PDF de marca (propuesta / contrato) vía impresión

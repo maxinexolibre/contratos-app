@@ -1163,9 +1163,10 @@
     propform: () => renderPropForm(location.hash.split("/")[1]),
   });
 
+  // Altas detrás de un botón: un doble clic no puede crear dos (ver nucleo/envio.js).
   Object.assign(global, {
-    filaEquipoProp: filaEquipo, guardarPropuesta, enviarPropuesta, aceptarPropuesta, rechazarPropuesta,
+    filaEquipoProp: filaEquipo, guardarPropuesta: global.NEXO_ENVIO.unaVez(guardarPropuesta), enviarPropuesta, aceptarPropuesta, rechazarPropuesta,
     nuevaVersionPropuesta, alcanceDesdePlan, alcanceSoloManoObra,
-    generarContrato, generarPresupuestoVenta, calcularPlanForm, exportarPropuestasCSV, limpiarFiltroProp, irPaginaProp,
+    generarContrato: global.NEXO_ENVIO.unaVez(generarContrato), generarPresupuestoVenta: global.NEXO_ENVIO.unaVez(generarPresupuestoVenta), calcularPlanForm, exportarPropuestasCSV, limpiarFiltroProp, irPaginaProp,
   });
 })(typeof window !== "undefined" ? window : globalThis);

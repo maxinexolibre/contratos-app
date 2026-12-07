@@ -552,7 +552,7 @@
   });
 
   Object.assign(global, {
-    guardarVendedor, nuevoAcuerdo, cerrarAcuerdo,
+    guardarVendedor: global.NEXO_ENVIO.unaVez(guardarVendedor), nuevoAcuerdo, cerrarAcuerdo,
     aprobarComision, liquidarComision, anularComision,
   });
 })(typeof window !== "undefined" ? window : globalThis);
