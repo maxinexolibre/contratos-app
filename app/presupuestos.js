@@ -12,9 +12,10 @@ function valorPresu(p) {
   return { unaVez: cc.netoUnaVez, mensual: cc.abonoMensualNeto, anual: cc.netoUnaVez + cc.abonoMensualNeto * 12, moneda: cc.moneda };
 }
 const CATEGORIAS_EQUIPO = ["Equipo", "Logística e instalación", "Puesta en marcha y garantía", "Capacitación", "Financiación"];
-// Vencimiento de la validez de la oferta: fecha de emisión + validezDias.
+// Vencimiento de la validez de la oferta: emisión de la versión vigente +
+// validezDias. Una versión renegociada vuelve a correr la validez.
 function vencePresu(p) {
-  const base = parseDate(p.fecha);
+  const base = parseDate(p.fechaVersion || p.fecha);
   const dias = Number(p?.economico?.validezDias);
   if (!base || !dias) return null;
   const d = new Date(base);
@@ -112,7 +113,7 @@ function presuRow(p) {
   const totalTxt = v.mensual && v.unaVez ? `${money(v.unaVez, v.moneda)} + ${money(v.mensual, v.moneda)}/mes`
     : v.mensual ? `${money(v.mensual, v.moneda)}/mes` : money(v.unaVez, v.moneda);
   return `<tr onclick="location.hash='presudetalle/${p.id}'">
-    <td><b>${esc(p.numero)}</b></td>
+    <td><b>${esc(p.numero)}</b>${p.version > 1 ? ` <span class="pill" title="Versión de la negociación">v${p.version}</span>` : ""}</td>
     <td>${fmt(p.fecha)}</td>
     <td><span class="pill">${esc(p.pais || "AR")}</span></td>
     <td><b>${esc(p.cliente?.nombreComercial || "—")}</b>${p.titulo ? `<br><span class="muted" style="font-size:12px">${esc(p.titulo.slice(0, 62))}${p.titulo.length > 62 ? "…" : ""}</span>` : ""}</td>
@@ -135,11 +136,11 @@ function renderPresuDetalle(id) {
         <div class="kicker">${esc((PRE_TIPOS[p.tipo] || {}).label || p.tipo)} · <span class="badge ${p.estado}">${PRE_ESTADO_LABEL[p.estado]}</span></div>
         <h1>${esc(p.cliente?.nombreComercial || "—")}</h1>
         ${p.titulo ? `<p style="font-size:15px;margin:2px 0 4px;color:var(--taupe)">${esc(p.titulo)}</p>` : ""}
-        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}${prop ? ` · <a href="#propdetalle/${prop.id}">formaliza la propuesta ${esc(prop.numero)}</a>` : ""}</p>
+        <p class="muted">${esc(p.numero)} · ${fmt(p.fecha)}${p.version > 1 ? ` · <b>versión ${p.version}</b> del ${fmt(p.fechaVersion || p.fecha)}` : ""}${p.estadoOrigen ? ` · registro: ${esc(p.estadoOrigen)}` : ""}${tk ? ` · <a href="#tkdetalle/${tk.id}">ticket ${esc(tk.numero)}</a>` : ""}${prop ? ` · <a href="#propdetalle/${prop.id}">formaliza la propuesta ${esc(prop.numero)}</a>` : ""}</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${ro ? "" : `<button class="btn sm" onclick="location.hash='presuform/${p.id}'">✎ Editar</button>`}
-        ${ro ? "" : `<button class="btn sm" onclick="duplicarPresu('${p.id}')" title="Crear una copia editable (revisión de negociación)">⧉ Duplicar</button>`}
+        ${ro ? "" : `<button class="btn sm" onclick="duplicarPresu('${p.id}')" title="Crear otro presupuesto, con número nuevo, a partir de este. Para cambiar precio o forma de pago del mismo, usá Renegociar">⧉ Duplicar</button>`}
         <button class="btn sm" onclick="generarPresuPDF('${p.id}')">🧾 Ver / imprimir</button>
         <button class="btn sm primary" onclick="verDocumento('presupuesto','${p.id}')">👁 Ver documento</button>
         <button class="btn sm" onclick="generarPresupuestoDocx('${p.id}')" title="Descarga un .docx editable">⬇ Descargar .docx</button>
@@ -150,6 +151,7 @@ function renderPresuDetalle(id) {
       <div>
         <div class="card"><h3>Ítems</h3>${renderPresuItemsTabla(p)}</div>
         ${p.notas ? `<div class="card"><h3>Notas</h3><p style="font-size:14px;white-space:pre-wrap">${esc(p.notas)}</p></div>` : ""}
+        ${renderVersionesPresu(p)}
       </div>
       <div>
         <div class="card"><h3>Totales</h3>
@@ -167,13 +169,13 @@ function renderPresuDetalle(id) {
             <dt>Validez</dt><dd>${p.economico?.validezDias ? `${p.economico.validezDias} días${vencePresu(p) ? ` · vence ${fmt(vencePresu(p))}` : ""}` : "—"}${presuVencido(p) ? ' <span class="badge vencida">vencida</span>' : ""}</dd>
             <dt>Moneda</dt><dd>${p.economico?.moneda || "USD"}</dd>
             <dt>Vendedor</dt><dd>${esc(nombreVendedor(p.vendedorId) || "Venta directa")}</dd>
-            <dt>Enviado</dt><dd>${p.fechaEnvio ? fmt(p.fechaEnvio) : "—"}${diasSinRespuesta(p) != null ? ` · ${diasSinRespuesta(p)} días sin respuesta` : ""}</dd>
+            <dt>Enviado</dt><dd>${p.fechaEnvio ? fmt(p.fechaEnvio) : "—"}${p.version > 1 && p.fechaUltimoEnvio && p.fechaUltimoEnvio !== p.fechaEnvio ? ` · v${p.version}: ${fmt(p.fechaUltimoEnvio)}` : ""}${diasSinRespuesta(p) != null ? ` · ${diasSinRespuesta(p)} días sin respuesta` : ""}</dd>
             ${p.estado === "anulado" ? `<dt>Motivo de anulación</dt><dd>${esc(p.motivoAnulacion || "—")}</dd>` : ""}
           </dl>
         </div>
         ${window.tarjetaComision ? tarjetaComision("Presupuesto", p.id) : ""}
         <div class="card"><h3>Trazabilidad</h3>
-          <ul class="tl">${(p.historialEstados || []).slice().reverse().map((h) => `<li><span class="est">${PRE_ESTADO_LABEL[h.estado] || h.estado}</span> <span class="fch">${fmt(h.fecha)} · ${esc(h.usuario || "")}</span></li>`).join("") || '<li class="muted">Sin movimientos</li>'}</ul>
+          <ul class="tl">${(p.historialEstados || []).slice().reverse().map((h) => `<li><span class="est">${PRE_ESTADO_LABEL[h.estado] || h.estado}</span> <span class="fch">${fmt(h.fecha)} · ${esc(h.usuario || "")}${h.nota ? ` · ${esc(h.nota)}` : ""}</span></li>`).join("") || '<li class="muted">Sin movimientos</li>'}</ul>
         </div>
       </div>
     </div>
@@ -196,6 +198,70 @@ function renderPresuItemsTabla(p) {
   }
   return html;
 }
+/** Tabla de la negociación: una fila por versión, la vigente al final. */
+function renderVersionesPresu(p) {
+  if (!(p.versiones || []).length) return "";
+  const calc = NEXO_ESQUEMA.congelarVersionPresupuesto(p);
+  const actual = { ...calc, n: p.version, enviado: p.estado === "borrador" ? null : (p.fechaUltimoEnvio || p.fechaEnvio), vigente: true };
+  const todas = [...p.versiones.slice().sort((a, b) => a.n - b.n), actual];
+  const mon = (v) => v.economico?.moneda || p.economico?.moneda || "USD";
+  return `<div class="card"><h3>Negociación · ${todas.length} versiones</h3>
+    <div class="overflow"><table class="data">
+      <thead><tr><th>Versión</th><th>Emitida</th><th>Enviada</th><th style="text-align:right">Total</th><th>Forma de pago</th><th>Por qué</th><th></th></tr></thead>
+      <tbody>${todas.map((v, i) => `<tr>
+        <td><b>v${v.n}</b>${v.vigente ? ' <span class="pill">vigente</span>' : ""}</td>
+        <td>${v.fecha ? fmt(v.fecha) : "—"}</td>
+        <td>${v.enviado ? fmt(v.enviado) : "—"}</td>
+        <td style="text-align:right">${money(v.total, mon(v))}${(v.economico?.recurrencia === "mensual") ? "/mes" : ""}</td>
+        <td>${esc(v.economico?.formaPago || "—")}</td>
+        <td class="muted">${esc((p.versiones.find((x) => x.n === v.n - 1) || {}).motivo || (i ? "" : "—"))}</td>
+        <td>${v.vigente ? "" : `<button class="btn sm ghost" onclick="verDocumento('presupuesto', '${p.id}', ${v.n})" title="El documento tal como salió en esa versión">👁</button>`}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">«Por qué» es lo que pidió el cliente para pasar a esa versión. Las anteriores quedan congeladas: el ojo muestra el documento como salió.</p>
+  </div>`;
+}
+/** El presupuesto tal como estaba en una versión anterior (para el documento). */
+function presuEnVersion(p, n) {
+  const v = (p.versiones || []).find((x) => x.n === n);
+  if (!v) return null;
+  return { ...structuredClone(p), version: v.n, fechaVersion: v.fecha, fechaEnvio: v.enviado,
+    titulo: v.titulo || p.titulo, condicionIVA: v.condicionIVA || p.condicionIVA,
+    items: structuredClone(v.items), economico: structuredClone(v.economico),
+    garantia: structuredClone(v.garantia), notas: v.notas };
+}
+// Renegociar: el cliente pidió otro precio u otra forma de pago. Se congela la
+// versión que salió (ítems, condiciones, totales) y el mismo presupuesto vuelve
+// a Borrador como versión siguiente, con el mismo número, ticket y comisión.
+// Antes se duplicaba con número nuevo y se anulaba el viejo: la comisión quedaba
+// marcada en el anulado y el ticket con dos presupuestos de la misma operación.
+let _renegociandoPresu = false;
+async function nuevaVersionPresu(id) {
+  const p = presuPorId(id);
+  if (!p || _renegociandoPresu) return;
+  const n = (p.version || 1) + 1;
+  const motivo = (prompt(`Versión ${n} de ${p.numero}\n\n¿Qué pidió el cliente o qué se renegocia?\n(ej.: bajar el precio, pagar en 3 cuotas. Queda en el historial.)`) || "").trim();
+  if (!motivo) return;
+  const d = new Date().toISOString().slice(0, 10);
+  const antes = structuredClone(p);
+  const congelada = NEXO_ESQUEMA.congelarVersionPresupuesto(p, { motivo, usuario: state.user || "", cerrado: d });
+  const reg = { ...structuredClone(p), estado: "borrador", version: n, fechaVersion: d,
+    versiones: [...(p.versiones || []), congelada],
+    historialEstados: [...(p.historialEstados || []), { estado: "borrador", fecha: d, usuario: state.user || "—", nota: `versión ${n}: ${motivo}` }] };
+  try { validarEscritura("presupuestos", "editar", reg, antes); }
+  catch (e) { if (avisarRegla(e)) return; throw e; }
+  _renegociandoPresu = true;
+  const i = state.presupuestos.findIndex((x) => x.id === id);
+  state.presupuestos[i] = reg;
+  try {
+    await persist(`Presupuesto ${p.numero} · versión ${n}`, "presupuestos", reg);
+    toast(`Versión ${n} abierta · cambiá precio o forma de pago y volvé a enviarla`);
+    go("presuform/" + id);
+  } catch (e) {
+    state.presupuestos[i] = antes;
+    toast("Error: " + e.message, true, true);
+  } finally { _renegociandoPresu = false; }
+}
+
 function estadoPresuBtns(p) {
   // El área no usa la etapa "negociación": un presupuesto sale y se aprueba,
   // se rechaza o se anula. Los viejos en negociación siguen pudiendo cerrarse.
@@ -205,7 +271,12 @@ function estadoPresuBtns(p) {
     b.push(`<button class="btn primary sm" onclick="cambiarEstadoPresu('${p.id}','ganado')">✓ Aprobado</button>`);
     b.push(`<button class="btn sm danger" onclick="cambiarEstadoPresu('${p.id}','perdido')">✕ Rechazado</button>`);
   }
-  if (PRE_ABIERTOS.has(p.estado)) b.push(`<button class="btn sm ghost" onclick="cambiarEstadoPresu('${p.id}','anulado')" title="Reemplazado por otra versión, equipo dado de baja o cargado por error">⊘ Anular</button>`);
+  // El cliente pidió otro precio u otra forma de pago: se guarda lo que salió
+  // y se abre la versión siguiente del mismo presupuesto.
+  if (p.estado === "enviado" || p.estado === "negociacion") {
+    b.push(`<button class="btn sm" onclick="nuevaVersionPresu('${p.id}')" title="El cliente pidió cambios: se guarda esta versión tal como salió y se abre la siguiente">↻ Renegociar · versión ${(p.version || 1) + 1}</button>`);
+  }
+  if (PRE_ABIERTOS.has(p.estado)) b.push(`<button class="btn sm ghost" onclick="cambiarEstadoPresu('${p.id}','anulado')" title="Equipo dado de baja, reemplazado por otro presupuesto o cargado por error">⊘ Anular</button>`);
   return b.join("");
 }
 async function cambiarEstadoPresu(id, nuevo) {
@@ -240,8 +311,10 @@ async function cambiarEstadoPresu(id, nuevo) {
 
   p.estado = nuevo;
   if (nuevo === "anulado") p.motivoAnulacion = motivo;
-  // El seguimiento se mide desde el envío, no desde la emisión.
+  // El seguimiento se mide desde el envío, no desde la emisión. El primer
+  // envío no se pisa; el de cada versión queda en fechaUltimoEnvio.
   if (nuevo === "enviado" && !p.fechaEnvio) p.fechaEnvio = new Date().toISOString().slice(0, 10);
+  if (nuevo === "enviado") p.fechaUltimoEnvio = new Date().toISOString().slice(0, 10);
   p.historialEstados = p.historialEstados || [];
   p.historialEstados.push({ estado: nuevo, fecha: new Date().toISOString().slice(0, 10), usuario: state.user || "—" });
   try {
@@ -344,6 +417,9 @@ function renderPresuForm(id, ticketId) {
         <button type="button" class="btn sm" onclick="document.getElementById('preRazones').insertAdjacentHTML('beforeend', rsRow({}))">+ Razón social</button>
       </div></fieldset>
 
+      ${!isNew && p.version > 1 ? `<div class="card interno" style="margin:0 0 14px">
+        Estás editando la <b>versión ${p.version}</b>. La versión ${p.version - 1} quedó guardada tal como salió${(p.versiones || []).slice(-1)[0]?.motivo ? `; el cliente pidió: <i>${esc(p.versiones.slice(-1)[0].motivo)}</i>` : ""}.
+      </div>` : ""}
       <div id="itemsSection">${renderPresuItemsSection()}</div>
 
       <fieldset><legend>Condiciones económicas</legend><div class="form-grid">

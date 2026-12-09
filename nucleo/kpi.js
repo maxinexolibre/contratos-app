@@ -533,7 +533,9 @@
   function seguimiento(p, hoyStr = E.hoy()) {
     const est = String(p?.estado || "").toLowerCase();
     if (est !== "enviado" && est !== "negociacion") return null;
-    const desde = p.fechaEnvio || p.fecha;
+    // Con una versión renegociada, el cliente tiene una oferta nueva: el
+    // plazo corre desde ese envío y no desde el primero.
+    const desde = p.fechaUltimoEnvio || p.fechaEnvio || p.fecha;
     const d = dias(desde, hoyStr);
     if (d == null) return null;
     const clave = p.subtipo === "equipo" ? "equipo" : (PLAZO_DEFINICION[p.subtipo] ? p.subtipo : "servicio");

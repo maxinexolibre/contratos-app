@@ -293,7 +293,7 @@ async function generarPresupuestoDocx(id) {
     await NEXO_FIRMA.cargar();
     const m = NEXO_PRESUPUESTO.construirPresupuesto(p, { plantilla: false });
     const blob = await armarPresupuestoDocx(D, m);
-    const nombre = `${p.numero || "Presupuesto"} - ${nombreCliente(p)} - Presupuesto ${m.tipoLabel}.docx`.replace(/[\/\\:*?"<>|]/g, "-");
+    const nombre = `${p.numero || "Presupuesto"}${p.version > 1 ? ` v${p.version}` : ""} - ${nombreCliente(p)} - Presupuesto ${m.tipoLabel}.docx`.replace(/[\/\\:*?"<>|]/g, "-");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = nombre;

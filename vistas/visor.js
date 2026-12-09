@@ -76,9 +76,11 @@
    * la impresión, así que la vista previa no es una maqueta parecida: es el
    * documento.
    */
-  async function verDocumento(tipo, id) {
+  // `version`: una versión anterior de la negociación de un presupuesto, tal
+  // como salió. Solo se ve e imprime: no se descarga como si fuera la vigente.
+  async function verDocumento(tipo, id, version) {
     await global.NEXO_FIRMA?.cargar();
-    const doc = htmlDocumento(tipo, id);
+    const doc = htmlDocumento(tipo, id, version);
     if (!doc) return;
     abrir(doc.titulo, `<div class="visor-doc" id="visorDoc">${doc.html}</div>`, `
       <button class="btn sm" onclick="imprimirDesdeVisor()">🖨 Imprimir</button>
@@ -90,7 +92,7 @@
    * «¿Lleva comisión?» para mostrar el presupuesto sin salir de ahí.
    * @returns {{html, titulo, descarga}|null}
    */
-  function htmlDocumento(tipo, id) {
+  function htmlDocumento(tipo, id, version) {
     const st = global.state;
     let html, titulo, descarga;
 
@@ -123,12 +125,13 @@
       }
       titulo = `${p.numero} · ${cli.nombreComercial || ""}`;
     } else {
-      const p = (st.presupuestos || []).find((x) => x.id === id);
+      const vigente = (st.presupuestos || []).find((x) => x.id === id);
+      const p = vigente && version ? global.presuEnVersion(vigente, version) : vigente;
       if (!p) return null;
       const m = global.NEXO_PRESUPUESTO.construirPresupuesto(p, { plantilla: false });
       html = global.renderPresupuestoHTML(m);
-      titulo = `${p.numero} · ${p.cliente?.nombreComercial || ""}`;
-      descarga = `generarPresupuestoDocx('${esc(id)}')`;
+      titulo = `${p.numero}${p.version > 1 ? ` v${p.version}` : ""} · ${p.cliente?.nombreComercial || ""}`;
+      descarga = version ? "" : `generarPresupuestoDocx('${esc(id)}')`;
     }
     return { html, titulo, descarga };
   }
