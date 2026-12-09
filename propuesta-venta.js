@@ -13,7 +13,7 @@
    los beneficios en primer plano.
 
    Igual que propuesta-saas.js: arma un modelo y lo pinta en HTML (vista
-   previa y PDF). No tiene .docx.
+   previa y PDF) y docgen.js arma el .docx editable con el mismo modelo.
    ============================================================ */
 
 (function (global) {
@@ -255,5 +255,5 @@
       <p class="pv-grupo"><b>Grupo Nexo</b> · Nexolibre es miembro de Grupo Nexo · Argentina · Chile · Estados Unidos</p>`)}`;
   }
 
-  global.NEXO_PROPUESTA_VENTA = { construirPropuestaVenta, renderPropuestaVentaHTML, textoPlanPago };
+  global.NEXO_PROPUESTA_VENTA = { construirPropuestaVenta, renderPropuestaVentaHTML, textoPlanPago, pctTxt };
 })(window);

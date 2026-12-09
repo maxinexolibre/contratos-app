@@ -577,7 +577,29 @@ async function armarPropuestaDocx(D, m) {
   kids.push(new Paragraph({ text: "", spacing: { before: 200 }, keepNext: true }));
   kids.push(tablaFirmasDocx(D, "Por Nexolibre", null));
 
-  // ---------- Membrete ----------
+  const { header, footer } = await membretePropuestaDocx(D, celda);
+
+  const doc = new Document({
+    creator: "Nexolibre",
+    title: `Propuesta · Programa de Continuidad Operativa · ${dec(m.cliente)}`,
+    description: "Generado desde el sistema comercial de Nexolibre",
+    sections: [{
+      properties: { page: { size: { width: PAGINA.ancho, height: PAGINA.alto },
+        margin: { top: 1900, right: 1500, bottom: 1700, left: 1500, header: 600, footer: 500 } } },
+      headers: { default: header },
+      footers: { default: footer },
+      children: kids,
+    }],
+  });
+  return Packer.toBlob(doc);
+}
+
+// Membrete de las propuestas: lema y logo arriba, oficinas y web abajo.
+// Lo comparten la de mantenimiento y la de venta, para que salgan iguales.
+async function membretePropuestaDocx(D, celda) {
+  const { Paragraph, TextRun, AlignmentType, BorderStyle, Table, TableRow, WidthType, ImageRun, Header, Footer } = D;
+  const sinBorde = ["top", "bottom", "left", "right", "insideHorizontal", "insideVertical"]
+    .reduce((a, k) => (a[k] = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }, a), {});
   const header = new Header({ children: [new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: sinBorde, rows: [
     new TableRow({ children: [
       celda(["innovación", "y crecimiento", "continuo_"].map((t) => new Paragraph({ children: [new TextRun({ text: t, italics: true, color: DC.orange, size: 20, font: FB })] })), 50, { pad: 0 }),
@@ -594,9 +616,158 @@ async function armarPropuestaDocx(D, m) {
     ] }),
   ] })] });
 
+  return { header, footer };
+}
+
+// ============================================================
+//  Propuesta de venta de equipo con plan de pago en .docx
+//  (propuesta-venta.js). Antes salía solo en PDF; Maxi la quiere
+//  editable como la de mantenimiento, para retocarla antes de mandarla.
+//  Mismo modelo que la vista previa: lo que se ve es lo que se baja.
+// ============================================================
+async function generarPropuestaVentaDocx(id) {
+  const p = (state.propuestas || []).find((x) => x.id === id);
+  if (!p) return;
+  const cli = (state.clientes || []).find((c) => c.id === p.clienteId) || {};
+  toast("Generando propuesta…");
+  try {
+    const D = await cargarDocx();
+    await NEXO_FIRMA.cargar();
+    const m = NEXO_PROPUESTA_VENTA.construirPropuestaVenta(p, cli);
+    const blob = await armarPropuestaVentaDocx(D, m);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${m.nombreArchivo}.docx`.replace(/[\/\\:*?"<>|]/g, "-");
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Propuesta descargada ✓");
+  } catch (e) {
+    toast("No se pudo generar el .docx: " + e.message, true, true);
+  }
+}
+
+async function armarPropuestaVentaDocx(D, m) {
+  const {
+    Document, Packer, Paragraph, TextRun, AlignmentType, BorderStyle,
+    Table, TableRow, TableCell, WidthType, PageBreak, ShadingType,
+  } = D;
+  const GRIS = "8C867D", OSCURO = "4A443E", RESALTE = "C47500";
+  const pctTxt = NEXO_PROPUESTA_VENTA.pctTxt;
+
+  const dec = (s) => String(s ?? "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, " ");
+  const runs = (frag, { size = 20, color = DC.ink, bold: base = false, italics = false, font = FB } = {}) => {
+    const out = [];
+    let b = false, e = false;
+    for (const part of dec(frag).split(/(<\/?(?:b|em)>)/)) {
+      if (part === "<b>") { b = true; continue; }
+      if (part === "</b>") { b = false; continue; }
+      if (part === "<em>") { e = true; continue; }
+      if (part === "</em>") { e = false; continue; }
+      if (!part) continue;
+      out.push(new TextRun({ text: part.replace(/<[^>]+>/g, ""), bold: base || b || e, italics, color: e ? RESALTE : color, size, font }));
+    }
+    return out;
+  };
+  // Interlineado 1,15 solo en el texto corrido: en los títulos grandes
+  // Word lo toma como alto fijo y las dos líneas del título se pisaban.
+  const P = (frag, o = {}) => new Paragraph({ children: runs(frag, o), alignment: o.align ?? AlignmentType.LEFT,
+    spacing: { before: o.before ?? 0, after: o.after ?? 140, ...((o.size ?? 20) <= 22 ? { line: 264 } : {}) }, keepNext: o.keepNext });
+  const kicker = (t) => new Paragraph({ children: [new TextRun({ text: `● ${t.toUpperCase()}`, bold: true, color: DC.orange, size: 16, font: FB, characterSpacing: 40 })],
+    spacing: { before: 220, after: 60 }, keepNext: true });
+  const linea = () => new Paragraph({ children: [], spacing: { before: 60, after: 200 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: DC.line, space: 1 } } });
+  const sinBorde = ["top", "bottom", "left", "right", "insideHorizontal", "insideVertical"]
+    .reduce((a, k) => (a[k] = { style: BorderStyle.NONE, size: 0, color: "FFFFFF" }, a), {});
+  const bordeFilas = { ...sinBorde, insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: DC.line },
+    bottom: { style: BorderStyle.SINGLE, size: 4, color: DC.line } };
+  const celda = (hijos, w, o = {}) => new TableCell({ width: { size: w, type: WidthType.PERCENTAGE }, children: hijos,
+    shading: o.bg ? { type: ShadingType.CLEAR, fill: o.bg } : undefined, borders: o.borders,
+    margins: { top: o.pad ?? 110, bottom: o.pad ?? 110, left: 140, right: 140 } });
+  const tabla = (rows, borders = sinBorde) => new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders, rows });
+  const dosColumnas = (items, bg, size = 19) => {
+    const filas = [];
+    for (let i = 0; i < items.length; i += 2) {
+      filas.push(new TableRow({ cantSplit: true, children: [items[i], items[i + 1]].map((t) =>
+        celda([P(t || "", { size, after: 0 })], 50, { pad: bg ? 110 : 50, bg: t && bg ? bg : undefined,
+          borders: t && bg ? { left: { style: BorderStyle.SINGLE, size: 18, color: DC.orange } } : undefined })) }));
+    }
+    return tabla(filas, { ...sinBorde, insideHorizontal: { style: BorderStyle.SINGLE, size: 24, color: DC.white },
+      insideVertical: { style: BorderStyle.SINGLE, size: 24, color: DC.white } });
+  };
+
+  const kids = [];
+
+  // ---------- Hoja 1: la propuesta ----------
+  kids.push(P(`PROPUESTA COMERCIAL · PROVISIÓN DE EQUIPO · PREPARADO PARA <em>${m.cliente}</em> · ${m.fecha}${m.numero ? ` · ${m.numero}` : ""}`,
+    { size: 15, color: GRIS, after: 0 }));
+  kids.push(kicker("Propuesta de provisión"));
+  kids.push(P(m.titulo.pre, { size: 26, bold: true, color: GRIS, font: FH, after: 0 }));
+  kids.push(P(`<em>${m.titulo.resaltado}</em>`, { size: 44, bold: true, color: DC.taupe, font: FH, after: 120 }));
+  kids.push(P(m.intro, { size: 22, after: 200 }));
+  if (m.cifras.length) {
+    const w = Math.floor(100 / m.cifras.length);
+    kids.push(tabla([new TableRow({ children: m.cifras.map(([v, sub]) => celda([
+      P(v, { size: 28, bold: true, color: DC.orange, font: FH, after: 20 }),
+      P(sub, { size: 16, color: OSCURO, after: 0 }),
+    ], w, { bg: DC.crema, pad: 160 })) })], { ...sinBorde, top: { style: BorderStyle.SINGLE, size: 18, color: DC.orange },
+      insideVertical: { style: BorderStyle.SINGLE, size: 4, color: DC.line } }));
+  }
+  kids.push(kicker("El equipo"));
+  kids.push(tabla([new TableRow({ children: [
+    celda([P(m.equipo, { size: 24, bold: true, color: OSCURO, font: FH, after: m.ubicacion ? 20 : 0 }),
+      ...(m.ubicacion ? [P(m.ubicacion, { size: 16, color: GRIS, after: 0 })] : [])], 60),
+    celda([P(m.precio ? `${m.precio} ${m.iva}` : "", { size: 28, bold: true, color: DC.orange, font: FH, after: 0, align: AlignmentType.RIGHT }),
+      ...(m.referencia ? [P(`Valor de referencia ${m.referencia}`, { size: 16, color: GRIS, after: 0, align: AlignmentType.RIGHT })] : [])], 40),
+  ] })], { ...sinBorde, top: { style: BorderStyle.SINGLE, size: 4, color: DC.line }, bottom: { style: BorderStyle.SINGLE, size: 4, color: DC.line } }));
+  if (m.incluye.length) {
+    kids.push(kicker("Qué incluye la provisión"));
+    m.incluye.forEach((t) => kids.push(new Paragraph({ children: runs(t, { size: 20 }), bullet: { level: 0 }, spacing: { after: 60 } })));
+  }
+  if (m.beneficios.length) {
+    kids.push(kicker("Beneficios de esta propuesta"));
+    kids.push(dosColumnas(m.beneficios, DC.crema));
+  }
+
+  // ---------- Hoja 2: plan de pago y condiciones ----------
+  kids.push(new Paragraph({ children: [new PageBreak()] }));
+  kids.push(kicker("Plan de pago"));
+  kids.push(P("Cómo se compone <em>la inversión</em>", { size: 32, bold: true, color: DC.taupe, font: FH, after: 160 }));
+  const color = { t: DC.taupe, a: "B9A990", f: DC.orange };
+  if (m.tramos.length && m.plan.precio) {
+    // La barra del PDF, como una fila de celdas con el ancho de cada parte.
+    kids.push(tabla([new TableRow({ height: { value: 480, rule: "atLeast" }, children: m.tramos.map((t) =>
+      celda([P(t.pct >= 9 ? pctTxt(t.pct) : "", { size: 18, bold: true, color: DC.white, after: 0, align: AlignmentType.CENTER })],
+        Math.max(1, t.pct), { bg: color[t.clase], pad: 90 })) })]));
+    kids.push(P(m.tramos.map((t) => `${t.etiqueta} · ${pctTxt(t.pct)}`).join("     "), { size: 16, color: OSCURO, before: 80, after: 160 }));
+  }
+  const fila = (a, b, c, o = {}) => new TableRow({ cantSplit: true, children: [
+    celda([P(a, { size: 19, bold: o.bold, after: 0 }), ...(o.detalle ? [P(o.detalle, { size: 16, color: GRIS, after: 0 })] : [])], 56, { bg: o.bg }),
+    celda([P(b, { size: 19, bold: o.bold, after: 0, align: AlignmentType.RIGHT })], 18, { bg: o.bg }),
+    celda([P(c, { size: 19, bold: o.bold, after: 0, align: AlignmentType.RIGHT })], 26, { bg: o.bg }),
+  ] });
+  kids.push(tabla([
+    fila("<b>Precio del equipo</b>", "", `<b>${m.precio || "—"}</b>`, { detalle: m.equipo }),
+    ...m.tramos.map((t) => fila(t.etiqueta, pctTxt(t.pct), m.importe(t.v), { detalle: t.detalle })),
+    ...(m.plan.cuotas ? [fila("Cuota mensual sin interés", `${m.plan.cuotas} cuotas`, m.importe(m.plan.importeCuota), { bold: true, bg: "FDF3E2" })] : []),
+    fila(`Total ${m.iva}`, "100%", m.precio || "—", { bold: true }),
+  ], bordeFilas));
+  kids.push(kicker("Condiciones"));
+  kids.push(dosColumnas(m.condiciones.map((t) => `● ${t}`), null, 17));
+  if (m.notas) kids.push(P(`<b>Notas:</b> ${m.notas}`, { size: 19, before: 160 }));
+  kids.push(tabla([new TableRow({ cantSplit: true, children: [
+    celda([P("Avancemos con la provisión.", { size: 28, bold: true, color: DC.white, font: FH, after: 20 }),
+      P("Con su conformidad emitimos el presupuesto de venta y coordinamos la entrega.", { size: 18, color: DC.white, after: 0 })], 65, { bg: DC.orange, pad: 180 }),
+    celda([P("<b>contacto@nexolibre.com</b>", { size: 18, color: DC.white, after: 0, align: AlignmentType.RIGHT }),
+      P("<b>+54 9 11 6741-0993</b>", { size: 18, color: DC.white, after: 0, align: AlignmentType.RIGHT })], 35, { bg: DC.orange, pad: 180 }),
+  ] })]));
+  kids.push(tablaFirmasDocx(D, "Por Nexolibre", null));
+  kids.push(new Paragraph({ children: [], spacing: { before: 60, after: 60 } }));
+  kids.push(P("<b>Grupo Nexo</b> · Nexolibre es miembro de Grupo Nexo · Argentina · Chile · Estados Unidos", { size: 16, color: GRIS, after: 0 }));
+
+  const { header, footer } = await membretePropuestaDocx(D, celda);
   const doc = new Document({
     creator: "Nexolibre",
-    title: `Propuesta · Programa de Continuidad Operativa · ${dec(m.cliente)}`,
+    title: `Propuesta · Provisión de equipo · ${dec(m.cliente)}`,
     description: "Generado desde el sistema comercial de Nexolibre",
     sections: [{
       properties: { page: { size: { width: PAGINA.ancho, height: PAGINA.alto },
@@ -608,3 +779,5 @@ async function armarPropuestaDocx(D, m) {
   });
   return Packer.toBlob(doc);
 }
+
+window.generarPropuestaVentaDocx = generarPropuestaVentaDocx;

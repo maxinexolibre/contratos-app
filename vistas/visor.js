@@ -89,8 +89,8 @@
     archivoPDF = doc.archivo || doc.titulo;
     abrir(doc.titulo, `<div class="visor-doc" id="visorDoc">${doc.html}</div>`, `
       <button class="btn sm" onclick="imprimirDesdeVisor()">🖨 Imprimir</button>
-      ${doc.descarga ? `<button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>`
-        : `<button class="btn sm primary" onclick="imprimirDesdeVisor()" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>`}`);
+      ${doc.descarga ? `<button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>` : ""}
+      ${!doc.descarga || doc.archivo ? `<button class="btn sm primary" onclick="imprimirDesdeVisor()" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>` : ""}`);
   }
 
   /**
@@ -125,12 +125,12 @@
       if (!p) return null;
       const cli = (st.clientes || []).find((c) => c.id === p.clienteId) || {};
       if (p.tipo === "venta") {
-        // Venta con plan de pago: documento propio (propuesta-venta.js), solo PDF.
+        // Venta con plan de pago: documento propio (propuesta-venta.js), en PDF y .docx.
         const V = global.NEXO_PROPUESTA_VENTA;
         const m = V.construirPropuestaVenta(p, cli);
         html = V.renderPropuestaVentaHTML(m);
         archivo = m.nombreArchivo;
-        descarga = "";
+        descarga = `generarPropuestaVentaDocx('${esc(id)}')`;
       } else if (p.tipo === "monitoreo") {
         // El SaaS tiene su documento (propuesta-saas.js) y sale solo en PDF.
         const S = global.NEXO_PROPUESTA_SAAS;
