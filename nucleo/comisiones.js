@@ -557,6 +557,9 @@
   const coleccion = (origenTipo) => (origenTipo === "Propuesta" ? "propuestas" : "presupuestos");
   const operacionDe = (marca, ctx) =>
     (ctx[coleccion(marca.origenTipo)] || []).find((o) => o.id === marca.origenId) || null;
+  /** Propuesta de venta que formaliza un presupuesto, si la hay. */
+  const propuestaDe = (origenTipo, op, ctx) => origenTipo === "Presupuesto" && op?.propuestaId
+    ? (ctx.propuestas || []).find((p) => p.id === op.propuestaId) || null : null;
   const fechaOperacion = (origenTipo, op) =>
     (origenTipo === "Propuesta" ? op.fechas?.creado : op.fecha) || E.hoy();
   const ticketDe = (op, ctx) =>
@@ -707,7 +710,19 @@
    *   bruto: total sin IVA esperado; base: bruto menos costos; mensual: lo de
    *   un mes en un abono, null si es una venta única.
    */
-  function baseOperacion(origenTipo, op, marca, tcFactura = null) {
+  /**
+   * El equipo usado que el cliente entrega como parte de pago, sin IVA.
+   * La comisión va sobre el neto de la operación: precio menos la toma
+   * (Maxi, 2026-12-09). Un MRI de 380.000 con toma de 50.000 comisiona
+   * sobre 330.000. Vale también para el presupuesto que formaliza la
+   * propuesta, que se factura por el precio entero.
+   */
+  function tomaSinIVA(prop) {
+    const valor = prop?.tipo === "venta" ? Number(prop.economico?.tomaUsado?.valor) || 0 : 0;
+    return valor > 0 ? E.money(valor * factorSinIVA("Propuesta", prop)) : 0;
+  }
+
+  function baseOperacion(origenTipo, op, marca, tcFactura = null, propuestaOrigen = null) {
     const moneda = op?.economico?.moneda || "USD";
     const cc = costosEnMoneda(marca, moneda, tcFactura);
     const costos = cc.monto;
@@ -733,9 +748,15 @@
       bruto = op.neto;
       detalle = "precio sin IVA";
     }
-    const base = cc.tc ? Math.round(Math.max(0, bruto - costos) * 1e6) / 1e6 : E.money(Math.max(0, bruto - costos));
+    // La toma se resta como los costos: el bruto queda entero (es lo que se
+    // factura y se cobra) y la comisión se libera en proporción.
+    const toma = tomaSinIVA(esVentaPropuesta(origenTipo, op) ? op
+      : origenTipo === "Presupuesto" && propuestaOrigen?.id === op.propuestaId ? propuestaOrigen : null);
+    const resto = bruto - toma - costos;
+    const base = cc.tc ? Math.round(Math.max(0, resto) * 1e6) / 1e6 : E.money(Math.max(0, resto));
+    if (toma) detalle += ` menos toma del usado ${Math.round(toma).toLocaleString("es-AR")}`;
     if (cc.texto) detalle += ` menos costos ${cc.texto}`;
-    return { base, bruto, costos, moneda, mensual, detalle, costosSinTC: cc.sinTC, costosTC: cc.tc };
+    return { base, bruto, costos, toma, moneda, mensual, detalle, costosSinTC: cc.sinTC, costosTC: cc.tc };
   }
 
   /**
@@ -833,7 +854,7 @@
     if (esVentaPropuesta(marca.origenTipo, op) && op.presupuestoId &&
         marcaDe("Presupuesto", op.presupuestoId, ctx.marcasComision)) return [];
     const cs = cobros(marca.origenTipo, op, ctx.facturaciones);
-    const b = baseOperacion(marca.origenTipo, op, marca, tcDeFactura(cs));
+    const b = baseOperacion(marca.origenTipo, op, marca, tcDeFactura(cs), propuestaDe(marca.origenTipo, op, ctx));
     const etapa = etapaOperacion(marca.origenTipo, op);
     const abono = esAbono(marca.origenTipo, op);
     const proporcion = b.bruto > 0 ? b.base / b.bruto : 0;
@@ -1052,6 +1073,6 @@
     FECHA_CLIENTE_NUEVO, ANIOS_AISLADO, PLAZOS_ALERTA,
     actividadesCliente, elegibilidad, sugerirMarca, baseOperacion, etapaOperacion,
     fechaCobro, cobros, lineas, saldosACompensar, filasSeguimiento, totalesSeguimiento, alertas,
-    operacionesPendientesDeMarca, porcentajeHabitual, marcaDe, claveBeneficiario, esVentaPropuesta,
+    operacionesPendientesDeMarca, porcentajeHabitual, marcaDe, claveBeneficiario, esVentaPropuesta, propuestaDe,
   };
 })(typeof window !== "undefined" ? window : globalThis);

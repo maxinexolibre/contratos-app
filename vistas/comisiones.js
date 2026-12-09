@@ -848,7 +848,7 @@
         <input id="fhQ" value="${esc(global.state.filtroComHist || "")}" placeholder="N° de presupuesto o cliente"></div>
       ${ops.length ? `<table class="data"><thead><tr><th>Operación</th><th>Fecha</th><th>Cliente</th><th class="num">Neto</th><th></th></tr></thead>
         <tbody>${ops.slice(0, 100).map((x) => {
-          const b = CM.baseOperacion(x.tipo, x.op, null);
+          const b = CM.baseOperacion(x.tipo, x.op, null, null, CM.propuestaDe(x.tipo, x.op, c));
           return `<tr><td><a href="${rutaOp(x.tipo, x.op.id)}"><b>${esc(x.op.numero)}</b></a>${x.op.numeroLegado ? ` <span class="muted">(${esc(x.op.numeroLegado)})</span>` : ""}</td>
             <td>${esc(x.fecha || "")}</td><td>${esc(clientes.get(x.op.clienteId) || "—")}</td>
             <td class="num">${money(b.base, b.moneda)}</td>

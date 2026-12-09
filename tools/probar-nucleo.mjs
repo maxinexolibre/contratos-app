@@ -2278,6 +2278,30 @@ prueba("seguimiento · la propuesta de venta se comisiona sobre el precio sin IV
   igual(porArea(conCostos)["Gerencia comercial"].monto, 2400);
 });
 
+prueba("seguimiento · la venta comisiona sobre el neto: precio menos la toma del usado", () => {
+  const prop = E.ENTIDADES.propuestas.normalizar({ id: "prop_t", numero: "PR-2026-0902", clienteId: "cli_1", tipo: "venta",
+    estado: "Enviada", fechas: { creado: "2026-07-01" },
+    economico: { precio: 380000, tomaUsado: { descripcion: "Usado ficticio", valor: 50000 }, anticipo: 90000, financiacion: { cuotas: 24 } } });
+  const b = CM.baseOperacion("Propuesta", prop, null);
+  igual([b.bruto, b.toma, b.base], [380000, 50000, 330000]);
+  const ls = CM.lineas(MARCA({ origenTipo: "Propuesta", origenId: "prop_t", externo: null }), ctxSeg({ propuestas: [prop] }));
+  igual(porArea(ls)["Gerencia comercial"].monto, 9900);
+  // El presupuesto que la formaliza se factura por el precio entero, pero
+  // comisiona igual: resta la toma de su propuesta.
+  const pre = presuGanado({ id: "pre_t", propuestaId: "prop_t", tipo: "venta", subtipo: "equipo",
+    items: [{ detalle: "Equipo ficticio", cantidad: 1, unitario: 380000 }] });
+  const c = ctxSeg({ propuestas: [prop], presupuestos: [pre] });
+  const lp = CM.lineas(MARCA({ origenTipo: "Presupuesto", origenId: "pre_t", externo: null }), c);
+  igual(porArea(lp)["Gerencia comercial"].base, 330000);
+  // Cobrado todo el precio, se libera toda la comisión, no más.
+  const fact = (monto) => E.ENTIDADES.facturaciones.normalizar({ presupuestoId: "pre_t", fechaEmision: "2026-08-20",
+    montoCotizado: monto, tipoComprobante: "Factura" });
+  const pre2 = c.presupuestos[0];
+  const cobrado = CM.lineas(MARCA({ origenTipo: "Presupuesto", origenId: "pre_t", externo: null }),
+    { ...c, facturaciones: [fact(pre2.total)] });
+  igual(porArea(cobrado)["Gerencia comercial"].liberado, 9900);
+});
+
 prueba("seguimiento · venta formalizada con marca en el presupuesto no se cuenta dos veces", () => {
   const prop = E.ENTIDADES.propuestas.normalizar({ id: "prop_v", numero: "PR-2026-0901", clienteId: "cli_1", tipo: "venta",
     estado: "Aceptada", presupuestoId: "pre_v", economico: { precio: 100000 } });

@@ -95,8 +95,10 @@ guarda**: lo calcula `planPagoVenta()` (esquema.js) como precio − toma −
 anticipo, con los porcentajes. Aceptada, no va a contrato: "Generar
 presupuesto" crea el presupuesto de venta (subtipo equipo) con el plan como
 forma de pago (`propuestaId` ↔ `presupuestoId`) y, si hace falta, el ticket.
-La comisión se marca al enviar la propuesta, sobre el precio sin IVA (no el
-canon, que en una venta es 0), y al generar el presupuesto la marca pasa a
+La comisión se marca al enviar la propuesta, sobre el neto sin IVA: precio
+menos la toma del usado (no el canon, que en una venta es 0; el presupuesto
+que la formaliza también resta la toma de su propuesta, `propuestaDe()`), y
+al generar el presupuesto la marca pasa a
 él (`trasladarMarcaComision`): es lo que se factura y libera la comisión.
 Las propuestas que salen solo en PDF tienen botón «⬇ PDF» (imprime con el
 `nombreArchivo` como título, para que «Guardar como PDF» lo proponga).
@@ -195,7 +197,7 @@ fotos nuevas en el repo **público** `nexolibre/nexolibre`, en un solo commit.
   la decisión, quién cobra y los pagos. **El estado no se guarda**: Prevista →
   Ganada (Devengada) → A cobrar (cobro registrado en Facturación) → Pagada, o
   Anulada si la operación se pierde. Lo calcula `lineas()`.
-- Base: precio sin IVA, menos `costos` si se cargaron (venta de equipo). La
+- Base: precio sin IVA, menos la toma del usado y los `costos` si se cargaron (venta de equipo). La
   comisión se **libera a medida que el cliente paga** (cuotas, abono mes a mes)
   según los cobros de Facturación; una nota de crédito resta.
 - Pagos en USD o ARS (TC BNA vendedor de la factura al cliente, guardado en el
