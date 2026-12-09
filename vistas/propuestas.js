@@ -219,7 +219,9 @@
         </div>
         <button class="btn primary" onclick="verDocumento('propuesta','${esc(p.id)}')">👁 Ver propuesta</button>
         ${p.tipo === "monitoreo" || p.tipo === "venta"
-          ? `<button class="btn" onclick="descargarPDF('propuesta','${esc(p.id)}')" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>`
+          ? `<button class="btn" onclick="descargarPDF('propuesta','${esc(p.id)}')" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>` : ""}
+        ${p.tipo === "venta" ? `<button class="btn" onclick="generarPropuestaVentaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`
+          : p.tipo === "monitoreo" ? ""
           : `<button class="btn" onclick="generarPropuestaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`}
         ${puedeEditar && !["Aceptada", "Rechazada"].includes(p.estado)
           ? `<a class="btn ghost" href="#propform/${esc(p.id)}">Editar</a>` : ""}

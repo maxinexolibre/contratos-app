@@ -88,7 +88,7 @@ las notas. Como cobertura de un contrato de mantenimiento también existe
 
 La **venta de un equipo con plan de pago** (toma del usado, anticipo, cuotas
 sin interés, garantía) se negocia como **propuesta de tipo `venta`**, con
-documento propio (`propuesta-venta.js`, solo PDF): `economico.precio`,
+documento propio (`propuesta-venta.js`, en PDF y .docx editable, `generarPropuestaVentaDocx` en docgen.js): `economico.precio`,
 `tomaUsado {descripcion, valor}`, `anticipo`, `financiacion {cuotas, inicio}`,
 `garantiaMeses`, `incluye[]` y `beneficios[]`. El saldo financiado **no se
 guarda**: lo calcula `planPagoVenta()` (esquema.js) como precio − toma −
