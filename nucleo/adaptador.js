@@ -181,6 +181,12 @@
       vendedorId: p.vendedorId,
       motivoAnulacion: p.motivoAnulacion,
       fechaEnvio: p.fechaEnvio,
+      // Versiones de la negociación. Sin propagarlas, renegociar dejaba la
+      // v2 en pantalla y al recargar volvía a ser la v1 sin historial.
+      fechaUltimoEnvio: p.fechaUltimoEnvio,
+      fechaVersion: p.fechaVersion,
+      version: p.version,
+      versiones: p.versiones || [],
       items: p.items || [],
       // La garantía va entera: si se pierde, el presupuesto vuelve al default
       // de 90 días y se promete una cobertura que no es la que se acordó.
@@ -292,6 +298,10 @@
       vendedorId: p.vendedorId,
       motivoAnulacion: p.motivoAnulacion,
       fechaEnvio: p.fechaEnvio,
+      fechaUltimoEnvio: p.fechaUltimoEnvio,
+      fechaVersion: p.fechaVersion,
+      version: p.version,
+      versiones: p.versiones,
       pais: p.pais,
       condicionIVA: p.condicionIVA,
       fecha: p.fecha,

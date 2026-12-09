@@ -1260,6 +1260,82 @@ prueba("presupuesto: vendedor, envío y anulación sobreviven la ida y vuelta", 
   igual(AD.presupuestoANuevo(presuViejo({ estado: "negociacion" }), ctx).estado, "Enviado");
 });
 
+// ---------------------------------------------------------------------------
+// Versiones de la negociación del presupuesto (datos ficticios)
+// ---------------------------------------------------------------------------
+
+const presuEnviadoV1 = () => presuBase({ estado: "Enviado", fechaEnvio: "2026-08-02",
+  economico: { moneda: "USD", validezDias: 15, descuentoPct: 0, recurrencia: "unica", formaPago: "Contado" } });
+const ctxReglasPresu = () => ({ ...ADMIN, tickets: [ticketBase()], presupuestos: [] });
+
+prueba("presupuesto · versiones · renegociar abre la versión 2 y congela la 1", () => {
+  const ant = presuEnviadoV1();
+  const v1 = E.congelarVersionPresupuesto(ant, { motivo: "pidió pagar en 3 cuotas", cerrado: "2026-08-20" });
+  igual(v1.n, 1);
+  igual(v1.total, 18500, "el total de lo que salió");
+  igual(v1.enviado, "2026-08-02");
+  igual(v1.economico.formaPago, "Contado");
+  const nueva = presuBase({ ...ant, estado: "Borrador", version: 2, versiones: [v1], fechaVersion: "2026-08-20",
+    items: [{ detalle: "Cold head", cantidad: 1, unitario: 17000 }],
+    economico: { ...ant.economico, formaPago: "3 cuotas sin interés" } });
+  R.validar("presupuestos", "editar", nueva, ant, ctxReglasPresu());
+  igual(nueva.versiones[0].total, 18500, "lo que salió no se toca");
+  igual(nueva.total, 17000);
+  igual(nueva.numero, ant.numero, "mismo número: es el mismo presupuesto");
+  igual(nueva.fechaEnvio, "2026-08-02", "el primer envío se conserva");
+  igual(nueva.fecha, "2026-08-01", "la fecha de alta no se mueve: particiona el archivo");
+  igual(nueva.vence, "2026-09-04", "la validez corre desde la versión nueva");
+});
+
+prueba("presupuesto · versiones · no se vuelve a borrador sin congelar lo que salió", () => {
+  rechaza("NX-020", () => R.validar("presupuestos", "editar",
+    presuBase({ ...presuEnviadoV1(), estado: "Borrador" }), presuEnviadoV1(), ctxReglasPresu()));
+  rechaza("NX-020", () => R.validar("presupuestos", "editar",
+    presuBase({ ...presuEnviadoV1(), estado: "Borrador", version: 2 }), presuEnviadoV1(), ctxReglasPresu()),
+    "subir el número sin guardar la versión anterior tampoco");
+});
+
+prueba("presupuesto · versiones · no se borran", () => {
+  const v1 = E.normalizarVersionPresupuesto({ n: 1, total: 18500 });
+  const con = presuBase({ version: 2, versiones: [v1] });
+  rechaza("NX-020", () => R.validar("presupuestos", "editar",
+    presuBase({ version: 2, versiones: [] }), con, ctxReglasPresu()));
+});
+
+prueba("presupuesto · versiones · uno viejo es la versión 1, sin historial", () => {
+  const p = presuBase({ fechaEnvio: "2026-08-02" });
+  igual(p.version, 1);
+  igual(p.versiones, []);
+  igual(p.fechaVersion, null);
+  igual(p.fechaUltimoEnvio, "2026-08-02");
+  igual(p.vence, "2026-08-16", "sin versión, la validez corre desde la fecha de alta");
+});
+
+prueba("presupuesto · versiones · sobreviven la ida y vuelta del adaptador", () => {
+  const clientes = AD.clientesDesde({ presupuestos: [presuViejo()] });
+  const ctx = { indiceClientes: AD.indiceClientes(clientes) };
+  const v1 = E.congelarVersionPresupuesto(presuViejo({ estado: "enviado", fechaEnvio: "2026-08-02" }),
+    { motivo: "bajar precio", cerrado: "2026-08-20" });
+  const viejo = presuViejo({ estado: "borrador", version: 2, versiones: [v1], fechaVersion: "2026-08-20",
+    fechaEnvio: "2026-08-02", fechaUltimoEnvio: "2026-08-02" });
+  const nuevo = AD.presupuestoANuevo(viejo, ctx);
+  igual(nuevo.version, 2);
+  igual(nuevo.versiones[0].motivo, "bajar precio");
+  igual(nuevo.versiones[0].total, 18500);
+  igual(nuevo.fechaVersion, "2026-08-20");
+  const vuelta = AD.presupuestoAViejo(nuevo, { clientes });
+  igual(vuelta.version, 2);
+  igual(vuelta.fechaVersion, "2026-08-20");
+  igual(vuelta.versiones.length, 1);
+  igual(AD.presupuestoANuevo(vuelta, ctx), nuevo, "estable en la segunda vuelta");
+});
+
+prueba("presupuesto · versiones · el seguimiento corre desde el envío de la versión vigente", () => {
+  const p = { estado: "enviado", subtipo: "", fecha: "2026-08-01", fechaEnvio: "2026-08-02", fechaUltimoEnvio: "2026-09-10" };
+  igual(K.seguimiento(p, "2026-09-20").dias, 10);
+  igual(K.seguimiento({ ...p, fechaUltimoEnvio: null }, "2026-09-20").dias, 49);
+});
+
 // ===========================================================================
 // PLANILLA DE PRESUPUESTOS (datos ficticios)
 // ===========================================================================

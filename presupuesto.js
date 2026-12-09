@@ -95,7 +95,9 @@ function construirPresupuesto(p, opts = {}) {
   const V = (v, campo) => (v || v === 0 ? esc(v) : plantilla ? `[${campo}]` : null);
   const T = (v, campo) => V(v, campo) ?? "";
 
-  const numero = V(p.numero, "N.º");
+  // Una versión renegociada sale con su número de versión: el cliente tiene
+  // que distinguir la oferta vigente de la que recibió antes.
+  const numero = V(p.numero && p.version > 1 ? `${p.numero} v${p.version}` : p.numero, "N.º");
   const kicker = `PRESUPUESTO · ${tipoLabel.toUpperCase()}${numero ? " · " + numero : ""}`;
 
   // ---------- Datos del cliente ----------
@@ -107,7 +109,7 @@ function construirPresupuesto(p, opts = {}) {
     ["CUIT", V(rsp.cuit, "CUIT")],
     ["Localidad", V(p.cliente?.localidad, "localidad")],
     ["Provincia", V(p.cliente?.provincia, "provincia")],
-    ["Fecha", fmt(p.fecha ? parseDate(p.fecha) : new Date())],
+    ["Fecha", fmt((p.fechaVersion || p.fecha) ? parseDate(p.fechaVersion || p.fecha) : new Date())],
     ["Validez de la oferta", validezTxt],
   ].filter(([, v]) => v !== null && v !== undefined && v !== "");
   const filasCliente = [];

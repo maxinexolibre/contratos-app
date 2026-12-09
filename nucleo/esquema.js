@@ -474,6 +474,61 @@
   }
 
   /**
+   * Una versión de la negociación de un presupuesto: precio, ítems y forma de
+   * pago tal como salieron al cliente en esa vuelta. Misma idea que en las
+   * propuestas. Antes, renegociar obligaba a duplicar el presupuesto con otro
+   * número, anular el anterior y atar los dos a mano: el ticket quedaba con
+   * varios presupuestos y la comisión marcada en el que se anulaba.
+   *
+   * Los ítems y el bloque económico se guardan tal cual vienen (forma vieja o
+   * v3) para poder rehacer el documento de esa versión; los totales, ya
+   * calculados, para comparar las vueltas sin recalcular nada.
+   */
+  function normalizarVersionPresupuesto(v) {
+    return {
+      n: esNumero(v?.n, 1),
+      // Fecha de emisión de esa versión (la del documento que salió).
+      fecha: fecha(v?.fecha),
+      enviado: fecha(v?.enviado),
+      cerrado: fecha(v?.cerrado),
+      usuario: esTexto(v?.usuario),
+      // Qué pidió el cliente o qué cambió para la vuelta siguiente.
+      motivo: esTexto(v?.motivo),
+      titulo: esTexto(v?.titulo),
+      condicionIVA: esTexto(v?.condicionIVA),
+      items: esLista(v?.items),
+      economico: v?.economico || {},
+      garantia: v?.garantia || {},
+      notas: esTexto(v?.notas),
+      subtotal: money(v?.subtotal),
+      total: money(v?.total),
+      neto: money(v?.neto),
+    };
+  }
+
+  /**
+   * Congela el presupuesto tal como está (la versión que salió) para abrir la
+   * siguiente. Acepta la forma vieja de la app o la v3: los totales salen del
+   * mismo cálculo que el presupuesto, no de lo que traiga el registro.
+   */
+  function congelarVersionPresupuesto(p, { motivo = "", usuario = "", cerrado = hoy() } = {}) {
+    const calc = ENTIDADES.presupuestos.normalizar({ ...p, estado: "Borrador" });
+    return normalizarVersionPresupuesto({
+      n: p.version || 1,
+      fecha: p.fechaVersion || p.fecha,
+      enviado: p.fechaUltimoEnvio || p.fechaEnvio,
+      cerrado, usuario, motivo,
+      titulo: p.titulo,
+      condicionIVA: p.condicionIVA,
+      items: JSON.parse(JSON.stringify(p.items || [])),
+      economico: JSON.parse(JSON.stringify(p.economico || {})),
+      garantia: JSON.parse(JSON.stringify(p.garantia || {})),
+      notas: p.notas,
+      subtotal: calc.subtotal, total: calc.total, neto: calc.neto,
+    });
+  }
+
+  /**
    * Clave de deduplicación de clientes: sin acentos, sin puntuación, minúsculas.
    * Dos fichas que solo difieren en mayúsculas, tildes o puntuación colapsan
    * en una sola: "Centro Médico" y "CENTRO MEDICO" son el mismo cliente.
@@ -635,8 +690,14 @@
           // Propuesta de venta que se formaliza con este presupuesto.
           propuestaId: esTexto(r.propuestaId) || null,
           fecha: f,
+          // Emisión de la versión vigente. `fecha` queda como la del alta
+          // porque particiona el archivo: moverla mudaría el registro de mes.
+          // null = versión 1, rige `fecha`.
+          fechaVersion: fecha(r.fechaVersion),
           validezDias,
-          vence: sumarDias(f, validezDias),
+          // La validez corre desde la versión vigente: renegociar a los dos
+          // meses no puede dar un presupuesto que nace vencido.
+          vence: sumarDias(fecha(r.fechaVersion) || f, validezDias),
           tipo: tipoPre,
           subtipo: esTexto(r.subtipo),
           titulo: esTexto(r.titulo),
@@ -678,6 +739,13 @@
           // Fecha en que salió al cliente. Distinta de `fecha` (emisión): el
           // seguimiento se mide desde el envío.
           fechaEnvio: fecha(r.fechaEnvio),
+          // Envío de la versión vigente. `fechaEnvio` es el primero y no se
+          // pisa (comisiones y ciclo de venta lo miden desde ahí); el
+          // seguimiento corre desde este.
+          fechaUltimoEnvio: fecha(r.fechaUltimoEnvio) || fecha(r.fechaEnvio),
+          // Vuelta de la negociación y las anteriores, congeladas como salieron.
+          version: Math.max(1, esNumero(r.version, 1)),
+          versiones: esLista(r.versiones).map(normalizarVersionPresupuesto),
           hash: esTexto(r.hash),
           notas: esTexto(r.notas),
           archivos: esLista(r.archivos),
@@ -1416,5 +1484,7 @@
     EVENTO_EQUIPO, EVENTO_EQUIPO_LABEL, normalizarEventosEquipo, estadoEquipo, motivoNoEvento,
     diasEnPausa, equiposActivos, FACTURACION_CONTRATO, FACTURACION_LABEL,
     normalizarVersion,
+    normalizarVersionPresupuesto,
+    congelarVersionPresupuesto,
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -145,6 +145,15 @@ presupuesto o reemplazar por un texto propio.
   no se puede volver a Borrador sin congelar, ni borrar versiones. La aceptada
   es el acuerdo final que pasa a contrato (`negociacion.versionPropuesta`).
   `fechas.enviado` es el primer envío; `fechas.ultimoEnvio`, el de la vigente.
+- **El presupuesto también se negocia en versiones.** "Renegociar" (solo
+  desde Enviado) congela la versión que salió en `versiones[]` —ítems,
+  económico, garantía, totales y el motivo— y vuelve a Borrador como
+  `version` + 1, con el mismo número, ticket y marca de comisión. `fecha`
+  queda como la del alta (particiona el archivo); la emisión de la versión
+  vigente es `fechaVersion` y desde ahí corre la validez (`vence`).
+  `fechaEnvio` es el primer envío; `fechaUltimoEnvio`, el de la vigente, y de
+  ese mide el seguimiento. "Duplicar" sigue existiendo para un presupuesto
+  nuevo con otro número.
 - **Todo se cotiza en USD** (o UF en Chile). La conversión a moneda local ocurre
   únicamente al facturar, y el tipo de cambio queda congelado en el comprobante.
 - Los importes **nunca se suman entre monedas**. Los KPIs devuelven mapas por
