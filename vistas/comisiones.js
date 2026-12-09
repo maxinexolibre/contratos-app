@@ -210,7 +210,8 @@
       .filter((v) => soloElTicket ? v.id === ticket.traidoPor
         : v.estado !== "Inactivo" || v.id === d.externo?.vendedorId || v.id === sug.traidoPor);
     // En una venta de equipo la comisión va sobre el precio menos los costos.
-    const esEquipo = origenTipo === "Presupuesto" && op.tipo === "venta" && /equipo/i.test(op.subtipo || "");
+    const esEquipo = (origenTipo === "Presupuesto" && op.tipo === "venta" && /equipo/i.test(op.subtipo || ""))
+      || CM.esVentaPropuesta(origenTipo, op);
     // Una venta en USD se factura en pesos al TC del día: los costos en pesos
     // se convierten con ese TC si no se carga otro.
     const monedaOp = op.economico?.moneda || "USD";
@@ -847,7 +848,7 @@
         <input id="fhQ" value="${esc(global.state.filtroComHist || "")}" placeholder="N° de presupuesto o cliente"></div>
       ${ops.length ? `<table class="data"><thead><tr><th>Operación</th><th>Fecha</th><th>Cliente</th><th class="num">Neto</th><th></th></tr></thead>
         <tbody>${ops.slice(0, 100).map((x) => {
-          const b = CM.baseOperacion(x.tipo, x.op, null);
+          const b = CM.baseOperacion(x.tipo, x.op, null, null, CM.propuestaDe(x.tipo, x.op, c));
           return `<tr><td><a href="${rutaOp(x.tipo, x.op.id)}"><b>${esc(x.op.numero)}</b></a>${x.op.numeroLegado ? ` <span class="muted">(${esc(x.op.numeroLegado)})</span>` : ""}</td>
             <td>${esc(x.fecha || "")}</td><td>${esc(clientes.get(x.op.clienteId) || "—")}</td>
             <td class="num">${money(b.base, b.moneda)}</td>
@@ -869,10 +870,31 @@
   // Para las otras pantallas
   // ==========================================================================
 
+  /**
+   * Pasa la marca de una operación a la que la formaliza (propuesta de venta
+   * → presupuesto), con decisión, costos y pagos. Si el destino ya tiene la
+   * suya, no se toca nada: la del destino es la que vale.
+   */
+  async function trasladarMarcaComision(deTipo, deId, aTipo, destino) {
+    const c = ctx();
+    const m = CM.marcaDe(deTipo, deId, c.marcasComision);
+    if (!m || CM.marcaDe(aTipo, destino.id, c.marcasComision)) return null;
+    return guardarMarca({ ...m, origenTipo: aTipo, origenId: destino.id, origenNumero: destino.numero },
+      `Comisión de ${m.origenNumero || deId} pasa a ${destino.numero}`);
+  }
+
   /** Tarjeta con la comisión de una operación, para su pantalla de detalle. */
   function tarjetaComision(origenTipo, origenId) {
     if (!P.puede(rol(), "marcasComision", "leer")) return "";
     const c = ctx();
+    // Venta ya formalizada: la comisión vive en el presupuesto.
+    const op = origenTipo === "Propuesta" ? (c.propuestas || []).find((o) => o.id === origenId) : null;
+    if (CM.esVentaPropuesta(origenTipo, op) && op.presupuestoId &&
+        (CM.marcaDe("Presupuesto", op.presupuestoId, c.marcasComision) || !CM.marcaDe(origenTipo, origenId, c.marcasComision))) {
+      const pre = (c.presupuestos || []).find((x) => x.id === op.presupuestoId);
+      return tarjetaComision("Presupuesto", op.presupuestoId).replace("<h3>Comisión</h3>",
+        `<h3>Comisión</h3><p class="muted" style="font-size:13px">Se sigue en el presupuesto <a href="#presudetalle/${esc(op.presupuestoId)}">${esc(pre?.numero || "")}</a>, que es lo que se factura.</p>`);
+    }
     const m = CM.marcaDe(origenTipo, origenId, c.marcasComision);
     const puede = P.puede(rol(), "marcasComision", m ? "editar" : "crear");
     const boton = puede && !(m?.pagos.length)
@@ -931,6 +953,6 @@
   Object.assign(global, {
     marcarComision, marcarComisionYVolver, registrarPagoComision: registrarPago,
     cerrarModalComision: cerrarModal, exportarComisionesCSV, cargarComisionHistorica,
-    tarjetaComision, cantidadAlertasComision: cantidadAlertas, resumenComisiones,
+    tarjetaComision, trasladarMarcaComision, cantidadAlertasComision: cantidadAlertas, resumenComisiones,
   });
 })(typeof window !== "undefined" ? window : globalThis);

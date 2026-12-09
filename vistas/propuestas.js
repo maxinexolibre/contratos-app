@@ -217,8 +217,10 @@
             ${p.numeroLegado ? ` · circuló como ${esc(p.numeroLegado)}` : ""}
           </p>
         </div>
-        <button class="btn primary" onclick="verDocumento('propuesta','${esc(p.id)}')">👁 Ver propuesta / PDF</button>
-        ${p.tipo === "monitoreo" || p.tipo === "venta" ? "" : `<button class="btn" onclick="generarPropuestaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`}
+        <button class="btn primary" onclick="verDocumento('propuesta','${esc(p.id)}')">👁 Ver propuesta</button>
+        ${p.tipo === "monitoreo" || p.tipo === "venta"
+          ? `<button class="btn" onclick="descargarPDF('propuesta','${esc(p.id)}')" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>`
+          : `<button class="btn" onclick="generarPropuestaDocx('${esc(p.id)}')" title="Descarga un .docx editable en Word">⬇ .docx</button>`}
         ${puedeEditar && !["Aceptada", "Rechazada"].includes(p.estado)
           ? `<a class="btn ghost" href="#propform/${esc(p.id)}">Editar</a>` : ""}
         ${accionesEtapa(p, contrato)}
@@ -919,9 +921,10 @@
     const p = propuestas().find((x) => x.id === id);
     if (!p) return;
     // Al enviar se decide si lleva comisión (ver vistas/comisiones.js).
-    // La venta se marca en el presupuesto que la formaliza: es lo que se
-    // factura y lo que libera la comisión con cada cuota cobrada.
-    if (p.tipo !== "venta" && global.marcarComision &&
+    // También la venta: sin marca, la propuesta mostraba la comisión en cero
+    // hasta que existiera el presupuesto. Al formalizarla, la marca pasa al
+    // presupuesto, que es lo que se factura y libera la comisión cuota a cuota.
+    if (global.marcarComision &&
         !global.NEXO_COMISIONES.marcaDe("Propuesta", p.id, global.state?.marcasComision) &&
         !(await global.marcarComision("Propuesta", p.id, { alGuardar: "Guardar y enviar" }))) return;
     // El primer envío no se pisa: mide cuánto tardó en convertirse. Cada
@@ -1095,6 +1098,9 @@
       };
       global.state.presupuestos = [...(global.state.presupuestos || []), pre];
       await global.persist(`Presupuesto ${pre.numero} desde ${p.numero}`, "presupuestos", pre);
+      // La comisión decidida en la propuesta sigue en el presupuesto: los
+      // cobros se registran contra él y así no se cuenta la venta dos veces.
+      await global.trasladarMarcaComision?.("Propuesta", p.id, "Presupuesto", pre);
       if (!tk.presupuestoIds.includes(pre.id)) {
         tk.presupuestoIds.push(pre.id);
         if (tk.estado === "abierto") { tk.estado = "presupuestado"; tk.historial.push({ estado: "presupuestado", fecha: hoyF, usuario }); }

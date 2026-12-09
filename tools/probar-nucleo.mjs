@@ -2262,6 +2262,57 @@ prueba("seguimiento · una propuesta se comisiona sobre canon neto × meses", ()
   igual(ls[0].estado, "Devengada");
 });
 
+prueba("seguimiento · la propuesta de venta se comisiona sobre el precio sin IVA, no sobre el canon (daba 0)", () => {
+  const prop = E.ENTIDADES.propuestas.normalizar({ id: "prop_v", numero: "PR-2026-0901", clienteId: "cli_1", tipo: "venta",
+    estado: "Enviada", fechas: { creado: "2026-07-01", enviado: "2026-07-02" },
+    equipos: [{ modalidad: "MRI", marca: "Ficticia", modelo: "X" }],
+    economico: { precio: 121000, incluyeIVA: true, ivaPct: 21, anticipo: 21000, financiacion: { cuotas: 10 } } });
+  const b = CM.baseOperacion("Propuesta", prop, null);
+  igual([b.base, b.mensual, b.detalle], [100000, null, "precio sin IVA"]);
+  const ls = CM.lineas(MARCA({ origenTipo: "Propuesta", origenId: "prop_v", externo: null }), ctxSeg({ propuestas: [prop] }));
+  igual(porArea(ls)["Gerencia comercial"].monto, 3000);
+  igual([ls[0].abono, ls[0].estado], [false, "Prevista"], "venta única, no abono");
+  // Costos de la venta de equipo: se restan como en el presupuesto.
+  const conCostos = CM.lineas(MARCA({ origenTipo: "Propuesta", origenId: "prop_v", externo: null, costos: 20000, costosMoneda: null }),
+    ctxSeg({ propuestas: [prop] }));
+  igual(porArea(conCostos)["Gerencia comercial"].monto, 2400);
+});
+
+prueba("seguimiento · la venta comisiona sobre el neto: precio menos la toma del usado", () => {
+  const prop = E.ENTIDADES.propuestas.normalizar({ id: "prop_t", numero: "PR-2026-0902", clienteId: "cli_1", tipo: "venta",
+    estado: "Enviada", fechas: { creado: "2026-07-01" },
+    economico: { precio: 380000, tomaUsado: { descripcion: "Usado ficticio", valor: 50000 }, anticipo: 90000, financiacion: { cuotas: 24 } } });
+  const b = CM.baseOperacion("Propuesta", prop, null);
+  igual([b.bruto, b.toma, b.base], [380000, 50000, 330000]);
+  const ls = CM.lineas(MARCA({ origenTipo: "Propuesta", origenId: "prop_t", externo: null }), ctxSeg({ propuestas: [prop] }));
+  igual(porArea(ls)["Gerencia comercial"].monto, 9900);
+  // El presupuesto que la formaliza se factura por el precio entero, pero
+  // comisiona igual: resta la toma de su propuesta.
+  const pre = presuGanado({ id: "pre_t", propuestaId: "prop_t", tipo: "venta", subtipo: "equipo",
+    items: [{ detalle: "Equipo ficticio", cantidad: 1, unitario: 380000 }] });
+  const c = ctxSeg({ propuestas: [prop], presupuestos: [pre] });
+  const lp = CM.lineas(MARCA({ origenTipo: "Presupuesto", origenId: "pre_t", externo: null }), c);
+  igual(porArea(lp)["Gerencia comercial"].base, 330000);
+  // Cobrado todo el precio, se libera toda la comisión, no más.
+  const fact = (monto) => E.ENTIDADES.facturaciones.normalizar({ presupuestoId: "pre_t", fechaEmision: "2026-08-20",
+    montoCotizado: monto, tipoComprobante: "Factura" });
+  const pre2 = c.presupuestos[0];
+  const cobrado = CM.lineas(MARCA({ origenTipo: "Presupuesto", origenId: "pre_t", externo: null }),
+    { ...c, facturaciones: [fact(pre2.total)] });
+  igual(porArea(cobrado)["Gerencia comercial"].liberado, 9900);
+});
+
+prueba("seguimiento · venta formalizada con marca en el presupuesto no se cuenta dos veces", () => {
+  const prop = E.ENTIDADES.propuestas.normalizar({ id: "prop_v", numero: "PR-2026-0901", clienteId: "cli_1", tipo: "venta",
+    estado: "Aceptada", presupuestoId: "pre_v", economico: { precio: 100000 } });
+  const marcas = [MARCA({ origenTipo: "Propuesta", origenId: "prop_v", externo: null }),
+    MARCA({ id: "mco_2", origenTipo: "Presupuesto", origenId: "pre_v", externo: null })];
+  const c = ctxSeg({ propuestas: [prop], marcasComision: marcas });
+  igual(CM.lineas(marcas[0], c).length, 0);
+  igual(CM.operacionesPendientesDeMarca({ propuestas: [{ ...prop, fechas: { creado: "2026-07-01" } }], marcasComision: [] }).length, 0,
+    "ya formalizada, la reclama el presupuesto");
+});
+
 // --- Cliente nuevo ---------------------------------------------------------
 
 prueba("cliente nuevo · sin actividad antes de marzo de 2026, corresponde", () => {
@@ -2667,11 +2718,12 @@ prueba("venta · el presupuesto que la formaliza viaja con su propuesta por el a
   igual(AD.presupuestoANuevo(presuViejo({}), { indiceClientes: idx }).propuestaId, null);
 });
 
-prueba("venta · la comisión se marca en el presupuesto, no en la propuesta", () => {
+prueba("venta · se marca al enviar la propuesta; formalizada, la reclama el presupuesto", () => {
   const v = ventaEj({}, { estado: "Enviada", fechas: { creado: "2026-11-30", enviado: "2026-11-30" } });
   const m = { ...v, id: "prop_m", tipo: "mantenimiento", economico: { canonMensual: 1000 } };
-  const pend = CM.operacionesPendientesDeMarca({ propuestas: [v, m], presupuestos: [], marcasComision: [] });
-  igual(pend.map((x) => x.op.id), ["prop_m"]);
+  const pend = (ps) => CM.operacionesPendientesDeMarca({ propuestas: ps, presupuestos: [], marcasComision: [] }).map((x) => x.op.id);
+  igual(pend([v, m]), ["prop_v1", "prop_m"]);
+  igual(pend([{ ...v, estado: "Aceptada", presupuestoId: "pre_x" }, m]), ["prop_m"]);
 });
 
 prueba("canon por equipo · el total es la suma; sin precios por equipo, null", () => {
