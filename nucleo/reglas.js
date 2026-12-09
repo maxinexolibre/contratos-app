@@ -11,7 +11,8 @@
  *
  * Reglas de negocio vigentes:
  *   R1 · Un presupuesto pertenece a un solo ticket, y no se muda una vez emitido.
- *   R2 · Un ticket admite varios presupuestos (versiones), pero uno solo aprobado.
+ *   R2 · Un ticket admite varios presupuestos, pero uno solo aprobado. Las
+ *        vueltas de una negociación son versiones del mismo presupuesto.
  *   R3 · Un ticket no se cierra sin presupuesto aprobado.
  *   R4 · El contrato firmado es lo que cierra el ticket.
  *   R5 · Una campaña solo se finaliza con todas sus estrategias resueltas.
@@ -88,7 +89,9 @@
     // enviado que se reemplaza por otra versión.
     Borrador:  ["Borrador", "Enviado", "Anulado"],
     // Un presupuesto no se aprueba ni se rechaza sin haber salido.
-    Enviado:   ["Enviado", "Aprobado", "Rechazado", "Anulado"],
+    // Volver a Borrador solo vale abriendo una versión nueva (el cliente
+    // renegocia precio o forma de pago): ver validarPresupuesto.
+    Enviado:   ["Enviado", "Aprobado", "Rechazado", "Anulado", "Borrador"],
     // Los resueltos son terminales: para renegociar se duplica en una versión nueva.
     Aprobado:  ["Aprobado"],
     Rechazado: ["Rechazado"],
@@ -185,7 +188,23 @@
     if (anterior && anterior.ticketId !== nuevo.ticketId && anterior.estado !== "Borrador") {
       fallar("NX-001",
         `El presupuesto ${anterior.numero} ya fue emitido y no puede cambiar de ticket`,
-        "Duplicalo como versión nueva sobre el ticket correcto");
+        "Duplicalo como presupuesto nuevo sobre el ticket correcto");
+    }
+
+    // Renegociar es abrir una versión nueva, no reescribir la que ya salió:
+    // si se pudiera volver a Borrador sin congelarla, se perdería el precio
+    // y la forma de pago que efectivamente se le mandaron al cliente.
+    if (anterior && anterior.estado === "Enviado" && nuevo.estado === "Borrador") {
+      const congelada = (nuevo.versiones || []).some((v) => v.n === (anterior.version || 1));
+      if (nuevo.version !== (anterior.version || 1) + 1 || !congelada) {
+        fallar("NX-020",
+          `El presupuesto ${nuevo.numero} ya se envió`,
+          "Para cambiar precio o forma de pago, abrí una versión nueva (Renegociar)");
+      }
+    }
+    if (anterior && (nuevo.versiones || []).length < (anterior.versiones || []).length) {
+      fallar("NX-020", `No se pueden borrar versiones del presupuesto ${nuevo.numero}`,
+        "Son el registro de lo que se le mandó al cliente");
     }
 
     if (anterior && nuevo.estado !== anterior.estado) {
@@ -194,7 +213,7 @@
         fallar("NX-020",
           `El presupuesto ${nuevo.numero} no puede pasar de ${anterior.estado} a ${nuevo.estado}`,
           ["Aprobado", "Rechazado", "Anulado"].includes(anterior.estado)
-            ? "Ya está resuelto: para renegociar, duplicalo en una versión nueva"
+            ? "Ya está resuelto: para volver a cotizar, duplicalo como presupuesto nuevo"
             : "");
       }
     }
@@ -219,7 +238,7 @@
       if (nuevo.vence && nuevo.vence < E.hoy()) {
         fallar("NX-021",
           `El presupuesto ${nuevo.numero} venció el ${nuevo.vence}`,
-          "Duplicalo con fecha y validez nuevas antes de aprobar");
+          "Renegociá una versión nueva, con validez vigente, antes de aprobar");
       }
 
       if (!P.capacidad(ctx.rol, "aprobar_presupuesto")) {
