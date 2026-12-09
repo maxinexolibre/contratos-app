@@ -674,9 +674,16 @@
     };
   }
 
+  /**
+   * Propuesta de venta de equipo: se cobra una vez, sobre el precio, y no
+   * tiene canon. Tratarla como acuerdo de mantenimiento daba comisión cero
+   * (canon 0 × 12 meses): pasó con la primera venta con plan de pago.
+   */
+  const esVentaPropuesta = (origenTipo, op) => origenTipo === "Propuesta" && op?.tipo === "venta";
+
   /** ¿Se cobra mes a mes? */
   const esAbono = (origenTipo, op) =>
-    origenTipo === "Propuesta" || op?.economico?.recurrencia === "mensual";
+    (origenTipo === "Propuesta" && !esVentaPropuesta(origenTipo, op)) || op?.economico?.recurrencia === "mensual";
 
   /** Factor para pasar un importe cotizado a sin IVA. */
   function factorSinIVA(origenTipo, op) {
@@ -710,7 +717,10 @@
     }
     if (!op) return { base: 0, bruto: 0, costos: 0, moneda, mensual: null, detalle: "operación no encontrada" };
     let bruto, mensual = null, detalle;
-    if (origenTipo === "Propuesta") {
+    if (esVentaPropuesta(origenTipo, op)) {
+      bruto = E.money((op.economico?.precio || 0) * factorSinIVA(origenTipo, op));
+      detalle = "precio sin IVA";
+    } else if (origenTipo === "Propuesta") {
       const meses = op.vigenciaPropuesta?.meses || 12;
       mensual = E.money((op.economico?.canonMensual || 0) * factorSinIVA(origenTipo, op));
       bruto = E.money(mensual * meses);
@@ -818,6 +828,10 @@
     if (!marca.lleva) return [];
     const op = operacionDe(marca, ctx);
     if (!op && marca.baseManual == null) return [];
+    // Una venta formalizada con su propia marca en el presupuesto se cuenta
+    // ahí, que es lo que se factura: contar las dos pagaba la venta dos veces.
+    if (esVentaPropuesta(marca.origenTipo, op) && op.presupuestoId &&
+        marcaDe("Presupuesto", op.presupuestoId, ctx.marcasComision)) return [];
     const cs = cobros(marca.origenTipo, op, ctx.facturaciones);
     const b = baseOperacion(marca.origenTipo, op, marca, tcDeFactura(cs));
     const etapa = etapaOperacion(marca.origenTipo, op);
@@ -917,7 +931,7 @@
         numero: m.origenNumero || op?.numero || "",
         cliente: cli?.nombreComercial || "—",
         pais: op?.pais || "",
-        tipo: m.origenTipo === "Propuesta" ? "Acuerdo"
+        tipo: m.origenTipo === "Propuesta" && op?.tipo !== "venta" ? "Acuerdo"
           : (op?.tipo === "venta" ? "Venta" : "Servicio"),
         fecha: op ? fechaOperacion(m.origenTipo, op) : m.fecha,
         etapa: etapaOperacion(m.origenTipo, op).etapa,
@@ -982,11 +996,11 @@
       out.push({ origenTipo, op, numero: op.numero, etapa: etapaOperacion(origenTipo, op) });
     };
     for (const p of ctx.presupuestos || []) revisar("Presupuesto", p, ["Enviado", "Aprobado"].includes(p.estado));
-    // La propuesta de venta no lleva marca: la comisión se decide en el
-    // presupuesto que la formaliza, que es lo que se factura y se cobra.
-    // Marcar las dos contaba la misma venta dos veces.
+    // La propuesta de venta se marca al enviarla; al formalizarla la marca
+    // pasa al presupuesto (es lo que se factura y se cobra). Ya formalizada,
+    // la reclama el presupuesto: reclamar las dos contaba la venta dos veces.
     for (const p of ctx.propuestas || []) {
-      if (p.tipo !== "venta") revisar("Propuesta", p, ["Enviada", "Aceptada"].includes(p.estado));
+      if (p.tipo !== "venta" || !p.presupuestoId) revisar("Propuesta", p, ["Enviada", "Aceptada"].includes(p.estado));
     }
     return out;
   }
@@ -1038,6 +1052,6 @@
     FECHA_CLIENTE_NUEVO, ANIOS_AISLADO, PLAZOS_ALERTA,
     actividadesCliente, elegibilidad, sugerirMarca, baseOperacion, etapaOperacion,
     fechaCobro, cobros, lineas, saldosACompensar, filasSeguimiento, totalesSeguimiento, alertas,
-    operacionesPendientesDeMarca, porcentajeHabitual, marcaDe, claveBeneficiario,
+    operacionesPendientesDeMarca, porcentajeHabitual, marcaDe, claveBeneficiario, esVentaPropuesta,
   };
 })(typeof window !== "undefined" ? window : globalThis);

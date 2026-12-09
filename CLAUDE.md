@@ -95,7 +95,11 @@ guarda**: lo calcula `planPagoVenta()` (esquema.js) como precio − toma −
 anticipo, con los porcentajes. Aceptada, no va a contrato: "Generar
 presupuesto" crea el presupuesto de venta (subtipo equipo) con el plan como
 forma de pago (`propuestaId` ↔ `presupuestoId`) y, si hace falta, el ticket.
-La comisión se marca en ese presupuesto, no en la propuesta.
+La comisión se marca al enviar la propuesta, sobre el precio sin IVA (no el
+canon, que en una venta es 0), y al generar el presupuesto la marca pasa a
+él (`trasladarMarcaComision`): es lo que se factura y libera la comisión.
+Las propuestas que salen solo en PDF tienen botón «⬇ PDF» (imprime con el
+`nombreArchivo` como título, para que «Guardar como PDF» lo proponga).
 
 Todo documento que firma Nexolibre (presupuesto, propuesta, contrato, en PDF y
 .docx) sale con la firma manuscrita de Gabriel V. Carmona, CEO, con nombre y

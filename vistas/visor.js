@@ -22,6 +22,10 @@
 
   const ID = "ovVisor";
 
+  // Nombre con que se guarda el PDF: el navegador propone el título de la
+  // página, que sin esto era «Contratos · Nexolibre» para cualquier documento.
+  let archivoPDF = "";
+
   /** Extensión en minúsculas, sin el punto. */
   const extension = (nombre) => String(nombre || "").split(".").pop().toLowerCase();
 
@@ -82,9 +86,21 @@
     await global.NEXO_FIRMA?.cargar();
     const doc = htmlDocumento(tipo, id, version);
     if (!doc) return;
+    archivoPDF = doc.archivo || doc.titulo;
     abrir(doc.titulo, `<div class="visor-doc" id="visorDoc">${doc.html}</div>`, `
       <button class="btn sm" onclick="imprimirDesdeVisor()">🖨 Imprimir</button>
-      ${doc.descarga ? `<button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>` : ""}`);
+      ${doc.descarga ? `<button class="btn sm" onclick="${doc.descarga}">⬇ .docx</button>`
+        : `<button class="btn sm primary" onclick="imprimirDesdeVisor()" title="En el cuadro de impresión elegí «Guardar como PDF»">⬇ PDF</button>`}`);
+  }
+
+  /**
+   * Abre el documento y va directo a guardarlo en PDF. Las propuestas de
+   * venta y de SaaS salen solo en PDF y no tenían botón de descarga: solo
+   * «Imprimir» dentro de la vista previa, y no se encontraba cómo bajarlas.
+   */
+  async function descargarPDF(tipo, id) {
+    await verDocumento(tipo, id);
+    if (document.getElementById("visorDoc")) imprimirDesdeVisor();
   }
 
   /**
@@ -94,7 +110,7 @@
    */
   function htmlDocumento(tipo, id, version) {
     const st = global.state;
-    let html, titulo, descarga;
+    let html, titulo, descarga, archivo = "";
 
     if (tipo === "contrato") {
       const c = (st.data || []).find((x) => x.id === id);
@@ -111,12 +127,16 @@
       if (p.tipo === "venta") {
         // Venta con plan de pago: documento propio (propuesta-venta.js), solo PDF.
         const V = global.NEXO_PROPUESTA_VENTA;
-        html = V.renderPropuestaVentaHTML(V.construirPropuestaVenta(p, cli));
+        const m = V.construirPropuestaVenta(p, cli);
+        html = V.renderPropuestaVentaHTML(m);
+        archivo = m.nombreArchivo;
         descarga = "";
       } else if (p.tipo === "monitoreo") {
         // El SaaS tiene su documento (propuesta-saas.js) y sale solo en PDF.
         const S = global.NEXO_PROPUESTA_SAAS;
-        html = S.renderPropuestaSaaSHTML(S.construirPropuestaSaaS(p, cli));
+        const m = S.construirPropuestaSaaS(p, cli);
+        html = S.renderPropuestaSaaSHTML(m);
+        archivo = m.nombreArchivo;
         descarga = "";
       } else {
         const m = global.NEXO_PROPUESTA.construirPropuesta(p, cli);
@@ -133,7 +153,7 @@
       titulo = `${p.numero}${p.version > 1 ? ` v${p.version}` : ""} · ${p.cliente?.nombreComercial || ""}`;
       descarga = version ? "" : `generarPresupuestoDocx('${esc(id)}')`;
     }
-    return { html, titulo, descarga };
+    return { html, titulo, descarga, archivo };
   }
 
   /**
@@ -145,7 +165,9 @@
     const doc = document.getElementById("visorDoc");
     if (!doc) return;
     document.getElementById("printRoot").innerHTML = doc.innerHTML;
-    global.print();
+    const tituloApp = document.title;
+    if (archivoPDF) document.title = archivoPDF.replace(/[\/\\:*?"<>|]/g, "-");
+    try { global.print(); } finally { document.title = tituloApp; }
   }
 
   // --------------------------------------------------------------------------
@@ -232,7 +254,7 @@
   }
 
   Object.assign(global, {
-    verDocumento, htmlDocumento, verArchivo, descargarArchivo,
+    verDocumento, descargarPDF, htmlDocumento, verArchivo, descargarArchivo,
     cerrarVisor: cerrar, imprimirDesdeVisor,
   });
 })(typeof window !== "undefined" ? window : globalThis);
