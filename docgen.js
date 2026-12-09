@@ -18,20 +18,54 @@ const DC = {
   mut: "8C867D", line: "D9D3CA", crema: "F4F1EC", white: "FFFFFF",
   vineta: "747474", // gris de viñetas de la plantilla final
 };
-const FH = "Exo", FB = "Helvetica Neue";
+// Tipografías del .docx. Antes eran "Exo" y "Helvetica Neue": el archivo se
+// veía bien en una Mac con las dos, pero al pasarlo a PDF en otro programa
+// (Word web, Windows, Google Docs) faltaban y salía todo en Times New Roman.
+// - Texto: Arial, que está en todos lados y es casi igual a Helvetica.
+// - Títulos: Exo va DENTRO del archivo (fuente embebida, licencia OFL), con
+//   nombre propio para que no la pise una Exo instalada de otro peso. Es la
+//   Exo Bold (peso 700) guardada como regular: la biblioteca solo embebe la
+//   variante regular, así que esos textos van sin negrita y no se engrosan
+//   dos veces.
+const FH = "Exo Nexolibre", FB = "Arial";
+const FUENTE_TITULOS = "assets/fuentes/ExoNexolibre.ttf";
 
 let _docxCargando = null;
 function cargarDocx() {
-  if (window.docx) return Promise.resolve(window.docx);
   if (_docxCargando) return _docxCargando;
-  _docxCargando = new Promise((res, rej) => {
+  const lib = window.docx ? Promise.resolve(window.docx) : new Promise((res, rej) => {
     const s = document.createElement("script");
-    s.src = "vendor/docx.iife.js";
+    // Con versión: la biblioteca tiene un ajuste propio (fontKey en mayúsculas)
+    // y el navegador podía seguir usando la copia vieja.
+    s.src = "vendor/docx.iife.js?v=2";
     s.onload = () => (window.docx ? res(window.docx) : rej(new Error("no se pudo inicializar docx")));
     s.onerror = () => rej(new Error("no se pudo descargar el generador de Word"));
     document.head.appendChild(s);
   });
+  _docxCargando = Promise.all([lib, fetch(FUENTE_TITULOS).then((r) => {
+    if (!r.ok) throw new Error("falta la tipografía de los títulos");
+    return r.arrayBuffer();
+  })]).then(([D, fuente]) => conTipografias(D, new Uint8Array(fuente)))
+    .catch((e) => { _docxCargando = null; throw e; });
   return _docxCargando;
+}
+
+// La misma biblioteca, con la tipografía de títulos embebida en todo
+// documento y sin negrita sintética sobre ella (ya es bold).
+function conTipografias(D, fuente) {
+  class TextRun extends D.TextRun {
+    constructor(o) { super(o && typeof o === "object" && o.font === FH ? { ...o, bold: false } : o); }
+  }
+  class Document extends D.Document {
+    // Arial también como letra por defecto: los renglones vacíos y las
+    // viñetas sin fuente propia salían en Times New Roman.
+    constructor(o) {
+      super({ ...o, fonts: [...(o.fonts || []), { name: FH, data: fuente, characterSet: "00" }],
+        styles: { ...(o.styles || {}), default: { ...(o.styles?.default || {}),
+          document: { run: { font: FB, ...(o.styles?.default?.document?.run || {}) } } } } });
+    }
+  }
+  return { ...D, TextRun, Document };
 }
 
 const _imgCache = {};

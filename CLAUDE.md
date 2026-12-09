@@ -103,6 +103,12 @@ al generar el presupuesto la marca pasa a
 Las propuestas que salen solo en PDF tienen botón «⬇ PDF» (imprime con el
 `nombreArchivo` como título, para que «Guardar como PDF» lo proponga).
 
+Los .docx (docgen.js) usan **Arial** para el texto y **"Exo Nexolibre"**
+para los títulos: la Exo Bold embebida en el archivo
+(`assets/fuentes/ExoNexolibre.ttf`, OFL), así el PDF sale igual aunque quien
+lo convierta no tenga Exo ni Helvetica (antes salía en Times New Roman).
+`vendor/docx.iife.js` tiene un ajuste propio: el `fontKey` en mayúsculas.
+
 Todo documento que firma Nexolibre (presupuesto, propuesta, contrato, en PDF y
 .docx) sale con la firma manuscrita de Gabriel V. Carmona, CEO, con nombre y
 cargo debajo: `firma.js` es el único lugar que lo define. La imagen vive en el
