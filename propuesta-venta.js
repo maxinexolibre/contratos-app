@@ -165,7 +165,12 @@
 
     return `
     <style>
-      @page { size: A4; margin: 14mm 16mm; }
+      /* Margen de página 0: el navegador escribe la URL de la app, la fecha y
+         «Página 1 de 2» en el margen, y con margen no hay forma de sacarlo
+         desde el documento (salía al pie del PDF que se manda al cliente).
+         El margen lo da cada hoja con su padding; el clone lo repite si una
+         hoja se pasa a una segunda página. */
+      @page { size: A4; margin: 0; }
       .pv-hoja { font-family: Helvetica, Arial, sans-serif; color: #2b2724; font-size: 12px; line-height: 1.45;
         break-after: page; page-break-after: always; position: relative; padding-bottom: 10px; }
       .pv-hoja:last-child { break-after: auto; page-break-after: auto; }
@@ -216,7 +221,7 @@
       .pv-grupo { font-size: 10.5px; color: #8c867d; margin-top: 14px; }
       .pv-pie { display: flex; justify-content: space-between; border-top: 1px solid #e3ddd3; padding-top: 8px; margin-top: 26px; font-size: 9.5px; color: #8c867d; }
       .pv-pie b { color: #4a443e; }
-      @media print { .pv-hoja { padding-bottom: 6mm; } }
+      @media print { .pv-hoja { padding: 14mm 16mm 6mm; box-sizing: border-box; -webkit-box-decoration-break: clone; box-decoration-break: clone; } }
     </style>
 
     ${hoja(1, `PROPUESTA COMERCIAL · PROVISIÓN DE EQUIPO<br>PREPARADO PARA <b>${m.cliente}</b> · <b>${m.fecha}</b>${m.numero ? `<br>${m.numero}` : ""}`, `

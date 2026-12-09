@@ -114,7 +114,12 @@
 
     return `
     <style>
-      @page { size: A4; margin: 14mm 16mm; }
+      /* Margen de página 0: el navegador escribe la URL de la app, la fecha y
+         «Página 1 de 2» en el margen, y con margen no hay forma de sacarlo
+         desde el documento (salía al pie del PDF que se manda al cliente).
+         El margen lo da cada hoja con su padding; el clone lo repite si una
+         hoja se pasa a una segunda página. */
+      @page { size: A4; margin: 0; }
       .ps-hoja { font-family: Helvetica, Arial, sans-serif; color: #2b2724; font-size: 12px; line-height: 1.4;
         break-after: page; page-break-after: always; position: relative; padding-bottom: 10px; }
       .ps-hoja:last-child { break-after: auto; page-break-after: auto; }
@@ -160,7 +165,7 @@
       .ps-pie { display: flex; justify-content: space-between; border-top: 1px solid #e3ddd3; padding-top: 8px; margin-top: 26px; font-size: 9.5px; color: #8c867d; }
       .ps-pie b { color: #4a443e; }
       @media print {
-        .ps-hoja { padding-bottom: 16mm; }
+        .ps-hoja { padding: 14mm 16mm 16mm; box-sizing: border-box; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
       }
     </style>
 
