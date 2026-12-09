@@ -17581,7 +17581,7 @@ MAX: 9026 };
 			_defineProperty(this, "relationships", void 0);
 			_defineProperty(this, "fontOptionsWithKey", []);
 			this.options = options;
-			this.fontOptionsWithKey = options.map((o) => _objectSpread2(_objectSpread2({}, o), {}, { fontKey: uniqueUuid() }));
+			this.fontOptionsWithKey = options.map((o) => _objectSpread2(_objectSpread2({}, o), {}, { fontKey: uniqueUuid().toUpperCase() })); // Nexolibre: GUID en mayúsculas como lo escribe Word; en minúsculas LibreOffice ignoraba la fuente embebida
 			this.fontTable = createFontTable(this.fontOptionsWithKey);
 			this.relationships = new Relationships();
 			for (let i = 0; i < options.length; i++) this.relationships.addRelationship(i + 1, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/font", `fonts/font${i + 1}.odttf`);
