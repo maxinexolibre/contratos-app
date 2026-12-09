@@ -150,7 +150,7 @@ async function crearTicketPara({ cliente, pais, tipoPedido, descripcion }) {
   });
   t.cliente.razonesSociales = t.cliente.razonesSociales || [];
   t.historial.push({ estado: "presupuestado", fecha: t.fecha, usuario: state.user || "—" });
-  state.tickets.push(t);
+  NEXO_ENVIO.altaPorId(state.tickets, t);
   await persist(`Alta ticket ${t.numero} · ${t.cliente.nombreComercial} (automático)`, "tickets", t);
   return t;
 }
@@ -329,7 +329,7 @@ function renderTicketForm(id) {
         <button type="submit" class="btn primary">${isNew ? "Crear ticket" : "Guardar"}</button>
       </div>
     </form>`;
-  document.getElementById("tkform").onsubmit = (e) => { e.preventDefault(); guardarTicket(isNew, id); };
+  document.getElementById("tkform").onsubmit = (e) => { e.preventDefault(); guardarTicketUnaVez(isNew, id); };
   // El ticket no muestra razones sociales ni localidad, pero las guarda: el
   // presupuesto que nace del ticket copia su cliente, y así sale ya completo.
   document.querySelector('#tkform [data-path="cliente.nombreComercial"]').addEventListener("cliente-elegido", (e) => {
@@ -374,12 +374,12 @@ async function guardarTicket(isNew, id) {
   // aprobado (auditoría 2026-12-04). Lo demás se guarda con el estado anterior.
   const estadoPedido = !isNew && prev !== t.estado ? t.estado : null;
   if (estadoPedido) t.estado = prev;
-  if (isNew) state.tickets.push(t);
-  else { const i = state.tickets.findIndex((x) => x.id === id); state.tickets[i] = t; }
+  NEXO_ENVIO.altaPorId(state.tickets, t);
   try { await persist(`${isNew ? "Alta" : "Edición"} ticket ${t.numero} · ${t.cliente.nombreComercial}`, "tickets", t); go("tkdetalle/" + t.id); toast(isNew ? "Ticket creado ✓" : "Guardado ✓"); }
   catch (e) { toast("Error: " + e.message, true, true); return; }
   if (estadoPedido) await cambiarEstadoTicket(t.id, estadoPedido);
 }
+const guardarTicketUnaVez = enviarUnaVez("#tkform", guardarTicket);
 
 // ============================================================
 //  PRESUPUESTOS

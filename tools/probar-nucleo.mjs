@@ -34,7 +34,7 @@ contexto.window = contexto;
 contexto.globalThis = contexto;
 vm.createContext(contexto);
 
-for (const f of ["esquema", "permisos", "reglas", "kpi", "almacen", "adaptador", "cambio", "comisiones", "catalogo", "planilla", "clientes"]) {
+for (const f of ["esquema", "permisos", "reglas", "kpi", "almacen", "adaptador", "cambio", "comisiones", "catalogo", "planilla", "clientes", "envio"]) {
   vm.runInContext(readFileSync(resolve(RAIZ, `nucleo/${f}.js`), "utf8"), contexto, { filename: f });
 }
 
@@ -2745,6 +2745,56 @@ prueba("presupuesto · el precio con intercambio rige si está marcado (US$ 22.9
     items: [{ detalle: "Bobina ficticia", cantidad: 1, unitario: 34000, unitarioIntercambio: 22900, intercambio: true }] };
   igual(PRESU.calcPresupuesto(p).netoUnaVez, 22900);
 });
+
+// --- envío único (presupuesto creado dos veces, 2026-12-07) -----------------
+{
+  const EN = contexto.NEXO_ENVIO;
+
+  prueba("envío · el alta por id no duplica el mismo registro", () => {
+    const lista = [];
+    const reg = { id: "pre_1", numero: "P20990101", estado: "borrador" };
+    igual(EN.altaPorId(lista, reg), true);
+    igual(EN.altaPorId(lista, reg), false);
+    igual(lista.length, 1);
+    // Era el síntoma: dos filas que son el mismo objeto; anular una anulaba las dos.
+    lista[0].estado = "anulado";
+    igual(lista.filter((x) => x.estado === "anulado").length, 1);
+  });
+
+  prueba("envío · el alta por id reemplaza la versión vieja del registro", () => {
+    const lista = [{ id: "a", v: 1 }, { id: "b", v: 1 }];
+    EN.altaPorId(lista, { id: "a", v: 2 });
+    igual(lista.length, 2);
+    igual(lista[0].v, 2);
+  });
+
+  // unaVez es asíncrona: se prueba a mano, fuera de `prueba`.
+  const nombre = "envío · un doble clic corre el guardado una sola vez";
+  try {
+    let corridas = 0, empezo = 0, termino = 0, soltar;
+    const lenta = () => new Promise((r) => { soltar = r; });
+    const guardar = EN.unaVez(async (x) => { corridas++; await lenta(); return x; },
+      { alEmpezar: () => empezo++, alTerminar: () => termino++ });
+    const p1 = guardar("uno");
+    const p2 = guardar("dos"); // el segundo clic, con el primero en curso
+    igual(p1 === p2, true, "el segundo clic devuelve la misma promesa");
+    soltar();
+    igual(await p1, "uno");
+    igual(corridas, 1);
+    igual([empezo, termino].join(), "1,1");
+    // Terminado, se puede volver a guardar.
+    const p3 = guardar("tres"); soltar();
+    igual(await p3, "tres");
+    igual(corridas, 2);
+    // Un error libera el botón: si no, un corte de red lo dejaba muerto.
+    const falla = EN.unaVez(async () => { throw new Error("red"); });
+    let cayo = 0;
+    try { await falla(); } catch { cayo++; }
+    try { await falla(); } catch { cayo++; }
+    igual(cayo, 2);
+    pasadas++;
+  } catch (e) { fallidas++; fallos.push(`${nombre}\n    ${e.message}`); }
+}
 
 // ===========================================================================
 

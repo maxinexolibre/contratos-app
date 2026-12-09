@@ -134,6 +134,15 @@ const hoy = () => {
 // Los listados se redibujan enteros al filtrar, y el buscador se reemplaza por
 // uno nuevo: perdía el foco y había que hacer clic después de cada letra. Esto
 // devuelve el foco y el cursor al campo con el mismo id en el HTML nuevo.
+/**
+ * Envío único de un formulario: el guardado no corre dos veces a la vez y el
+ * botón de enviar queda deshabilitado mientras tanto. Ver nucleo/envio.js por
+ * el presupuesto que se creó dos veces (2026-12-07).
+ */
+function enviarUnaVez(selectorForm, fn) {
+  const botones = (v) => document.querySelectorAll(`${selectorForm} button[type="submit"]`).forEach((b) => { b.disabled = v; });
+  return NEXO_ENVIO.unaVez(fn, { alEmpezar: () => botones(true), alTerminar: () => botones(false) });
+}
 function redibujarConFoco(render) {
   const a = document.activeElement;
   const id = a && a.id;

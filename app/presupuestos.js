@@ -327,8 +327,9 @@ async function cambiarEstadoPresu(id, nuevo) {
 }
 
 // Duplica un presupuesto como borrador nuevo: sirve para las revisiones que
-// genera la negociación sin perder la versión anterior.
-async function duplicarPresu(id) {
+// genera la negociación sin perder la versión anterior. Envuelta en unaVez:
+// cada corrida genera id nuevo, así que un doble clic daba dos copias.
+const duplicarPresu = NEXO_ENVIO.unaVez(async (id) => {
   const orig = presuPorId(id);
   if (!orig) return;
   const d = new Date().toISOString().slice(0, 10);
@@ -348,7 +349,7 @@ async function duplicarPresu(id) {
     toast(`Copia creada: ${copia.numero}`);
     go("presuform/" + copia.id);
   } catch (e) { toast("Error: " + e.message, true, true); }
-}
+});
 function nuevoPresupuesto(ticketId) {
   const d = new Date().toISOString().slice(0, 10);
   const tk = ticketId ? ticketPorId(ticketId) : null;
@@ -443,7 +444,7 @@ function renderPresuForm(id, ticketId) {
       </div>
     </form>`;
   const form = document.getElementById("pform");
-  form.onsubmit = (e) => { e.preventDefault(); guardarPresu(isNew, id); };
+  form.onsubmit = (e) => { e.preventDefault(); guardarPresuUnaVez(isNew, id); };
   form.querySelector('[data-path="tipo"]').onchange = onTipoPresuChange;
   // El subtipo decide el renglón (partes con intercambio, equipo con
   // categoría): cambiarlo también re-dibuja los ítems.
@@ -598,8 +599,15 @@ async function guardarPresu(isNew, id) {
   // Chile numera con sufijo: sin él, P20260709 de Chile y de Argentina eran
   // dos presupuestos distintos con el mismo número (pasó entre julio y octubre de 2026).
   if (isNew) p.numero = numeroConPais(p.numero, p.pais);
-  if (isNew) state.presupuestos.push(p);
-  else { const i = state.presupuestos.findIndex((x) => x.id === id); state.presupuestos[i] = p; }
+  // El número se calcula al abrir el formulario: si mientras tanto otro alta
+  // tomó el mismo, se pasa al siguiente libre. Dos presupuestos con un número
+  // no se distinguen en la lista ni en el documento.
+  if (isNew && state.presupuestos.some((x) => x.id !== p.id && x.numero === p.numero)) {
+    p.numero = numeroConPais(proxNumeroPresu(), p.pais);
+  }
+  // Por id, nunca un push a ciegas: un segundo push del mismo objeto dejaba
+  // dos filas que eran el mismo presupuesto (anular una anulaba las dos).
+  NEXO_ENVIO.altaPorId(state.presupuestos, p);
   try {
     await persist(`${isNew ? "Alta" : "Edición"} ${p.numero} · ${p.cliente.nombreComercial}`, "presupuestos", p);
     // Al vincular un ticket, se lo marca presupuestado y se le ata el N°.
@@ -614,6 +622,9 @@ async function guardarPresu(isNew, id) {
     if (estadoPedido) await cambiarEstadoPresu(p.id, estadoPedido);
   } catch (e) { toast("Error: " + e.message, true, true); }
 }
+// El formulario llama a esta: un doble clic en "Crear presupuesto" no da dos altas
+// ni baja dos .docx.
+const guardarPresuUnaVez = enviarUnaVez("#pform", guardarPresu);
 // Impresión del presupuesto (misma línea que el contrato)
 async function generarPresuPDF(id) {
   const p = presuPorId(id);

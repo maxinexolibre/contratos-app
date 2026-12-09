@@ -398,5 +398,5 @@
     clientes: renderClientes,
     cliform: () => renderClienteForm((location.hash.split("/")[1]) || "new"),
   });
-  Object.assign(global, { unificarClientes, agruparClientes, descartarPar, guardarCliente, pedirBorrarCliente });
+  Object.assign(global, { unificarClientes, agruparClientes, descartarPar, guardarCliente: global.NEXO_ENVIO.unaVez(guardarCliente), pedirBorrarCliente });
 })(window);

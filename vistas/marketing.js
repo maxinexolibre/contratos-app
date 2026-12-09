@@ -1017,8 +1017,8 @@
   });
 
   Object.assign(global, {
-    guardarCampana, finalizarCampana, nuevaEstrategia, finalizarEstrategia,
-    guardarLead, calificarLead, registrarToque,
+    guardarCampana: global.NEXO_ENVIO.unaVez(guardarCampana), finalizarCampana, nuevaEstrategia, finalizarEstrategia,
+    guardarLead: global.NEXO_ENVIO.unaVez(guardarLead), calificarLead, registrarToque,
     redactarToque, cerrarRedactar, copiarCampo, abrirMail, marcarToqueEmail,
     impPreview, ejecutarImport, archivarSinMail,
   });
